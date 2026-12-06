@@ -75,7 +75,8 @@ duyệt, Word…).
 - **Dịch** — bôi đen văn bản ở **bất kỳ** ứng dụng nào → bông hoa 🌸 hiện cạnh con
   trỏ → **click** để dịch ngay, hoặc **nhấn giữ** để bung **menu xoay tròn**:
   🌐 dịch nhanh · 📋 sao chép · 💬 trả lời · 💭 hỏi em · 📝 lưu vào task · 🗒️ lưu ghi chú ·
-  🗂️ mở bảng đầy đủ.
+  🗂️ mở bảng đầy đủ. Đoạn đã là ngôn ngữ dịch mặc định thì được dịch sang ngôn ngữ thứ hai bạn
+  chọn (Cài đặt → *🌐 Dịch thuật*, mặc định tiếng Anh) thay vì trả lại y nguyên.
   Vẫn có thể nhấn **Ctrl+C** (khi bông hoa đang hiện) để sao chép đoạn vừa chọn.
   Trong terminal, bông hoa chép bằng Ctrl+Shift+C để không ngắt lệnh đang chạy; app nào bôi đen
   xong bị trục trặc thì chỉnh cách chép ở Cài đặt → *⚙️ Hệ thống* → *Cách chép theo từng app*.
@@ -83,10 +84,11 @@ duyệt, Word…).
   đè luôn lên đoạn đang bôi đen, khỏi phải chép rồi dán (Windows).
 - **📸 Chụp màn hình (Windows)** — bấm **Ctrl+Alt+X** (hoặc khay → *📸 Chụp màn hình*, hoặc menu
   tròn của pet → 🧩 → 📸): màn hình đang chứa con trỏ đứng hình, kéo chuột khoanh vùng, chỉnh
-  bằng các tay nắm, vẽ chú thích (bút, đường thẳng, mũi tên, khung chữ nhật, bút dạ quang, chữ, 6 màu, hoàn tác; lăn chuột để đổi độ dày nét), rồi
+  bằng các tay nắm, vẽ chú thích (bút, đường thẳng, mũi tên, khung chữ nhật, bút dạ quang, chữ, ① đánh số bước, ▦ làm mờ vùng nhạy cảm, 6 màu, hoàn tác; lăn chuột để đổi độ dày nét), rồi
   **Ctrl+C** để chép ảnh hoặc **Ctrl+S** để lưu PNG. 🌐 dịch chữ trong vùng chọn, 📄 chép chữ
-  (OCR có sẵn của Windows, chạy không cần mạng, đọc được các ngôn ngữ Windows đã cài), 📌 ghim
-  ảnh lên màn hình. Ảnh không rời khỏi máy. Đổi phím ở
+  (OCR có sẵn của Windows, chạy không cần mạng, đọc được các ngôn ngữ Windows đã cài; khi nó
+  không đọc được, nút *🤖 Đọc bằng AI* gửi vùng đã khoanh tới nhà cung cấp AI của bạn, đọc được mọi ngôn ngữ), 📌 ghim
+  ảnh lên màn hình. Ảnh không rời khỏi máy trừ khi bạn dùng *Đọc bằng AI*. Đổi phím ở
   Cài đặt → *📸 Chụp màn hình* (gõ `PrintScreen` nếu muốn dùng phím đó).
 - **Trò chuyện với pet** — chuột phải → 💬 **Chat nhanh**. Câu trả lời hiện dần
   từng chữ trong bong bóng, nét mặt pet đổi theo cảm xúc của câu nói. Pet biết giờ

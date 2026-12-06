@@ -539,7 +539,7 @@
         <div class="set-field">
           <label for="shotHotkey" data-i18n="settings.shot.hotkey">Phím tắt (trống = tắt)</label>
           <input type="text" id="shotHotkey" placeholder="Ctrl+Alt+X" spellcheck="false" />
-          <div class="status" id="shotStatus" data-i18n="settings.shot.hint">Bấm phím tắt, kéo chuột khoanh vùng, rồi Ctrl+C để chép hoặc Ctrl+S để lưu. Gõ PrintScreen nếu muốn dùng phím Print Screen. Ảnh không được gửi đi đâu cả.</div>
+          <div class="status" id="shotStatus" data-i18n="settings.shot.hint">Bấm phím tắt, kéo chuột khoanh vùng, rồi Ctrl+C để chép hoặc Ctrl+S để lưu. Gõ PrintScreen nếu muốn dùng phím Print Screen. Ảnh chỉ nằm trên máy, trừ khi bạn dùng "Đọc bằng AI" bên dưới.</div>
         </div>
         <div class="set-field">
           <label for="shotOcrLang" data-i18n="settings.shot.ocrLang">Ngôn ngữ đọc chữ trong ảnh (nút 🌐 / 📄)</label>
@@ -547,6 +547,15 @@
             <option value="" data-i18n="settings.shot.ocrAuto">Tự chọn trong các ngôn ngữ đã cài</option>
           </select>
           <div class="status" id="shotOcrHint"></div>
+        </div>
+        <div class="set-field">
+          <label for="shotOcrAi" data-i18n="settings.shot.ai">Đọc chữ bằng AI (nút 🌐 / 📄)</label>
+          <select id="shotOcrAi">
+            <option value="ask" data-i18n="settings.shot.aiAsk">Chỉ khi tôi chọn: bấm 🤖 trên thanh công cụ, hoặc bấm "Đọc bằng AI"</option>
+            <option value="always" data-i18n="settings.shot.aiAlways">Luôn dùng AI (mọi ngôn ngữ, không cần gói OCR)</option>
+            <option value="never" data-i18n="settings.shot.aiNever">Không bao giờ: ảnh không rời khỏi máy</option>
+          </select>
+          <div class="status" data-i18n="settings.shot.aiHint">AI đọc được mọi ngôn ngữ, kể cả khi Windows chưa cài gói OCR. Khi dùng, vùng ảnh bạn khoanh được gửi tới nhà cung cấp AI đang chọn ở mục 🤖 (tốn hạn mức / token). Vùng đã làm mờ bằng nút ▦ thì gửi đi vẫn mờ. Cần đã nhập key hoặc đã đăng nhập.</div>
         </div>
         <div class="set-field">
           <button class="ghost" id="shotNow" type="button" data-i18n="settings.shot.now">Chụp ngay</button>
@@ -758,6 +767,15 @@
             <option value="en" data-i18n="settings.tr.en">Tiếng Anh</option>
             <option value="ja" data-i18n="settings.tr.ja">Tiếng Nhật</option>
           </select>
+        </div>
+        <div class="set-field">
+          <label for="targetAlt" data-i18n="settings.tr.alt">Đoạn đã là ngôn ngữ trên thì dịch sang</label>
+          <select id="targetAlt">
+            <option value="vi" data-i18n="settings.tr.vi">Tiếng Việt</option>
+            <option value="en" data-i18n="settings.tr.en">Tiếng Anh</option>
+            <option value="ja" data-i18n="settings.tr.ja">Tiếng Nhật</option>
+          </select>
+          <div class="status" data-i18n="settings.tr.altHint">Cho cửa sổ dịch nhanh (bông hoa, chữ trong ảnh chụp): AI tự nhận ra đoạn đã là ngôn ngữ dịch mặc định và dịch sang ngôn ngữ này, trong cùng một lượt gọi.</div>
         </div>
         <div class="set-field">
           <label for="defaultContext" data-i18n="settings.tr.context">Ngữ cảnh dịch mặc định</label>

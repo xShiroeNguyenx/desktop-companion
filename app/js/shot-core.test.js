@@ -139,3 +139,59 @@ test('fileName: theo giờ máy, đủ hai chữ số', () => {
   assert.equal(S.fileName(new Date(2026, 10, 26, 14, 3, 9)), 'Screenshot_2026-11-26_14-03-09.png');
   assert.equal(S.fileName(new Date(2027, 0, 5, 0, 0, 0)), 'Screenshot_2027-01-05_00-00-00.png');
 });
+
+test('mosaicBlock: ô khảm không bao giờ nhỏ tới mức còn đọc được chữ', () => {
+  // Vùng hẹp một dòng chữ (cao 20px ở 100%): vẫn 12px, tức chỉ còn 2 hàng ô.
+  assert.equal(S.mosaicBlock(300, 20, 1), 12);
+  // Vùng lớn: ô to dần rồi dừng ở 24px.
+  assert.equal(S.mosaicBlock(300, 72, 1), 18);
+  assert.equal(S.mosaicBlock(800, 600, 1), 24);
+  // Màn hình 150%: tính theo pixel ảnh.
+  assert.equal(S.mosaicBlock(300, 20, 1.5), 18);
+  assert.equal(S.mosaicBlock(800, 600, 2), 48);
+});
+
+test('mosaicGrid: chia đủ phủ vùng, ít nhất một ô', () => {
+  assert.deepEqual(S.mosaicGrid(300, 20, 12), { cols: 25, rows: 2 });
+  assert.deepEqual(S.mosaicGrid(5, 5, 12), { cols: 1, rows: 1 });
+  assert.deepEqual(S.mosaicGrid(0, 0, 12), { cols: 1, rows: 1 });
+});
+
+test('nextStep: số kế tiếp, hoàn tác thì dùng lại số vừa bỏ', () => {
+  assert.equal(S.nextStep([]), 1);
+  const shapes = [{ type: 'step', n: 1 }, { type: 'arrow' }, { type: 'step', n: 2 }];
+  assert.equal(S.nextStep(shapes), 3);
+  shapes.pop();
+  assert.equal(S.nextStep(shapes), 2);
+});
+
+test('inkOn: số trong vòng luôn tương phản với màu vòng', () => {
+  assert.equal(S.inkOn('#ffffff'), '#111111');
+  assert.equal(S.inkOn('#ffcc00'), '#111111');
+  assert.equal(S.inkOn('#ff3b30'), '#ffffff');
+  assert.equal(S.inkOn('#0a84ff'), '#ffffff');
+  assert.equal(S.inkOn('#111111'), '#ffffff');
+  assert.equal(S.inkOn('oops'), '#ffffff');
+});
+
+test('strokeFor: vòng số to theo nấc độ dày', () => {
+  assert.equal(S.strokeFor('step', S.DEFAULT_WIDTH), 14);
+  assert.equal(S.strokeFor('step', 1), 10);
+});
+
+test('aiScale: vùng nhỏ phóng đôi, vùng lớn thu về cạnh dài 2000px', () => {
+  assert.equal(S.aiScale(300, 40), 2);
+  assert.equal(S.aiScale(1200, 800), 1);
+  assert.equal(S.aiScale(2000, 1000), 1);
+  assert.equal(S.aiScale(4000, 2000), 0.5);
+  assert.equal(Math.round(3840 * S.aiScale(3840, 2160)), 2000);
+});
+
+test('aiFallback: chỉ mời đọc bằng AI khi AI dùng được và với lỗi AI gỡ được', () => {
+  for (const code of ['noocr', 'notext', 'lang', 'ocr']) assert.equal(S.aiFallback(code, 'ask'), true);
+  assert.equal(S.aiFallback('clipboard', 'ask'), false);
+  assert.equal(S.aiFallback('image', 'ask'), false);
+  assert.equal(S.aiFallback('notext', 'never'), false);
+  assert.equal(S.aiFallback('notext', 'always'), true);
+  assert.equal(S.aiFallback('notext', undefined), false);
+});

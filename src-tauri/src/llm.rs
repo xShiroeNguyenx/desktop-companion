@@ -36,6 +36,33 @@ pub async fn complete(
     }
 }
 
+// Same routing for one prompt plus one PNG image (reading the text in a screenshot,
+// ocr.rs). The image only leaves the machine through this call.
+pub async fn complete_image(
+    settings: &Settings,
+    system: &str,
+    user: &str,
+    png: &[u8],
+    max_tokens: u32,
+) -> Result<String, String> {
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(png);
+    match settings.provider.as_str() {
+        "chatgpt" => {
+            let url = format!("data:image/png;base64,{b64}");
+            crate::codex::complete_image(system, user, url, &settings.chatgpt_model).await
+        }
+        "gemini" => {
+            let body = gemini_image_body(system, user, &b64, max_tokens);
+            gemini_send(&settings.gemini_key, &settings.gemini_model, &body).await
+        }
+        _ => {
+            let body = anthropic_image_body(&settings.model, system, user, &b64, max_tokens);
+            anthropic_send(&settings.api_key, &body).await
+        }
+    }
+}
+
 // Fetch the list of Gemini models available to this API key, keeping only the
 // ones that support generateContent. Returns (id, display_name) pairs, newest
 // first-ish (the API returns them grouped; we sort to surface 2.5 > 2.0 > 1.5).
@@ -154,6 +181,27 @@ pub async fn gemini_complete(
     user: &str,
     max_tokens: u32,
 ) -> Result<String, String> {
+    let body = json!({
+        "systemInstruction": { "parts": [{ "text": system }] },
+        "contents": [{ "role": "user", "parts": [{ "text": user }] }],
+        "generationConfig": { "maxOutputTokens": max_tokens }
+    });
+    gemini_send(api_key, model, &body).await
+}
+
+/// Thân yêu cầu Gemini cho một câu hỏi kèm một ảnh PNG (base64): ảnh đứng trước chữ.
+pub fn gemini_image_body(system: &str, user: &str, png_b64: &str, max_tokens: u32) -> Value {
+    json!({
+        "systemInstruction": { "parts": [{ "text": system }] },
+        "contents": [{ "role": "user", "parts": [
+            { "inlineData": { "mimeType": "image/png", "data": png_b64 } },
+            { "text": user }
+        ] }],
+        "generationConfig": { "maxOutputTokens": max_tokens }
+    })
+}
+
+async fn gemini_send(api_key: &str, model: &str, body: &Value) -> Result<String, String> {
     if api_key.trim().is_empty() {
         return Err("Chưa cấu hình Gemini API key. Mở Cài đặt để nhập key.".to_string());
     }
@@ -163,18 +211,12 @@ pub async fn gemini_complete(
         model
     );
 
-    let body = json!({
-        "systemInstruction": { "parts": [{ "text": system }] },
-        "contents": [{ "role": "user", "parts": [{ "text": user }] }],
-        "generationConfig": { "maxOutputTokens": max_tokens }
-    });
-
     let client = reqwest::Client::new();
     let resp = client
         .post(&url)
         .header("x-goog-api-key", api_key)
         .header("content-type", "application/json")
-        .json(&body)
+        .json(body)
         .send()
         .await
         .map_err(|e| format!("Lỗi kết nối: {e}"))?;
@@ -225,16 +267,32 @@ pub async fn anthropic_complete(
     user: &str,
     max_tokens: u32,
 ) -> Result<String, String> {
-    if api_key.trim().is_empty() {
-        return Err("Chưa cấu hình API key. Mở Cài đặt để nhập Anthropic API key.".to_string());
-    }
-
     let body = json!({
         "model": model,
         "max_tokens": max_tokens,
         "system": system,
         "messages": [{ "role": "user", "content": user }],
     });
+    anthropic_send(api_key, &body).await
+}
+
+/// Thân yêu cầu Anthropic cho một câu hỏi kèm một ảnh PNG (base64): ảnh đứng trước chữ.
+pub fn anthropic_image_body(model: &str, system: &str, user: &str, png_b64: &str, max_tokens: u32) -> Value {
+    json!({
+        "model": model,
+        "max_tokens": max_tokens,
+        "system": system,
+        "messages": [{ "role": "user", "content": [
+            { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": png_b64 } },
+            { "type": "text", "text": user }
+        ] }],
+    })
+}
+
+async fn anthropic_send(api_key: &str, body: &Value) -> Result<String, String> {
+    if api_key.trim().is_empty() {
+        return Err("Chưa cấu hình API key. Mở Cài đặt để nhập Anthropic API key.".to_string());
+    }
 
     let client = reqwest::Client::new();
     let resp = client
@@ -242,7 +300,7 @@ pub async fn anthropic_complete(
         .header("x-api-key", api_key)
         .header("anthropic-version", API_VERSION)
         .header("content-type", "application/json")
-        .json(&body)
+        .json(body)
         .send()
         .await
         .map_err(|e| format!("Lỗi kết nối: {e}"))?;
@@ -381,6 +439,41 @@ pub async fn stream_chat<F: FnMut(&str) -> bool>(
     Ok(full)
 }
 
+/// Dòng mở đầu mô hình viết khi đoạn cần dịch đã là ngôn ngữ đích (và nó đã dịch sang ngôn
+/// ngữ thứ hai). Cửa sổ dịch nhanh dựa vào đó để báo cho người dùng.
+pub const ALREADY_MARK: &str = "[[ALREADY]]";
+
+/// Ngôn ngữ thứ hai cho cửa sổ dịch nhanh: `alt` trong Cài đặt nếu hợp lệ và khác `target`;
+/// không thì tiếng Anh, hoặc tiếng Việt khi chính đích đã là tiếng Anh.
+pub fn alt_target(target: &str, alt: &str) -> &'static str {
+    let pick = match alt.trim() {
+        "vi" => "vi",
+        "en" => "en",
+        "ja" => "ja",
+        _ => "",
+    };
+    if !pick.is_empty() && pick != target.trim() {
+        pick
+    } else if target.trim() == "en" {
+        "vi"
+    } else {
+        "en"
+    }
+}
+
+/// Tách dấu `ALREADY_MARK` khỏi câu trả lời: (đã là ngôn ngữ đích?, bản dịch). Chỉ nhận dấu ở
+/// đầu câu trả lời (mô hình đôi khi bọc nó trong `` ` `` hoặc in đậm); dấu nằm giữa bản dịch là
+/// chữ của bản dịch, không đụng.
+pub fn split_already(raw: &str) -> (bool, String) {
+    let t = raw.trim_start();
+    let t2 = t.trim_start_matches(['`', '*', ' ']);
+    if let Some(rest) = t2.strip_prefix(ALREADY_MARK) {
+        let rest = rest.trim_start_matches(['`', '*', ' ', ':']);
+        return (true, rest.trim().to_string());
+    }
+    (false, raw.trim().to_string())
+}
+
 // Cheap script heuristic so quick-reply can default its target language to the
 // language of the selected text (Japanese vs. everything-else → English).
 pub fn detect_lang(text: &str) -> &'static str {
@@ -392,4 +485,52 @@ pub fn detect_lang(text: &str) -> &'static str {
         }
     }
     "en"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_second_language_never_equals_the_target() {
+        assert_eq!(alt_target("vi", "en"), "en");
+        assert_eq!(alt_target("vi", "ja"), "ja");
+        assert_eq!(alt_target("ja", "vi"), "vi");
+        // Trùng đích hoặc giá trị lạ: tự chọn.
+        assert_eq!(alt_target("vi", "vi"), "en");
+        assert_eq!(alt_target("en", "en"), "vi");
+        assert_eq!(alt_target("ja", ""), "en");
+        assert_eq!(alt_target("en", "xx"), "vi");
+    }
+
+    #[test]
+    fn the_already_mark_is_only_read_at_the_start() {
+        assert_eq!(split_already("[[ALREADY]]\nHello team"), (true, "Hello team".to_string()));
+        assert_eq!(split_already("  `[[ALREADY]]`\n\nHello"), (true, "Hello".to_string()));
+        assert_eq!(split_already("**[[ALREADY]]** Hello"), (true, "Hello".to_string()));
+        assert_eq!(split_already("Xin chào\n"), (false, "Xin chào".to_string()));
+        // Dấu ở giữa là chữ của bản dịch.
+        assert_eq!(split_already("Gõ [[ALREADY]] vào ô"), (false, "Gõ [[ALREADY]] vào ô".to_string()));
+        // Chỉ có dấu: bản dịch rỗng, người gọi tự báo lỗi.
+        assert_eq!(split_already("[[ALREADY]]"), (true, String::new()));
+    }
+
+    #[test]
+    fn image_requests_carry_the_png_before_the_prompt() {
+        let a = anthropic_image_body("m", "sys", "read", "QUJD", 100);
+        assert_eq!(a["system"], "sys");
+        let parts = a["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(parts[0]["type"], "image");
+        assert_eq!(parts[0]["source"]["media_type"], "image/png");
+        assert_eq!(parts[0]["source"]["data"], "QUJD");
+        assert_eq!(parts[1]["text"], "read");
+
+        let g = gemini_image_body("sys", "read", "QUJD", 100);
+        assert_eq!(g["systemInstruction"]["parts"][0]["text"], "sys");
+        let parts = g["contents"][0]["parts"].as_array().unwrap();
+        assert_eq!(parts[0]["inlineData"]["mimeType"], "image/png");
+        assert_eq!(parts[0]["inlineData"]["data"], "QUJD");
+        assert_eq!(parts[1]["text"], "read");
+        assert_eq!(g["generationConfig"]["maxOutputTokens"], 100);
+    }
 }

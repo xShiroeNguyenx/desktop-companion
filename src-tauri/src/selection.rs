@@ -159,10 +159,26 @@ pub fn last_selection_json() -> Option<Value> {
 
 /// Chữ đọc được từ ảnh chụp màn hình (shot.rs) trở thành "đoạn đã chọn" để cửa sổ dịch
 /// nhanh dùng lại nguyên luồng cũ. Không có chỗ để dán đè (`replace` = false).
-pub fn set_ocr_selection(text: String, x: i32, y: i32) {
+/// Trả `seq` của đoạn mới.
+pub fn set_ocr_selection(text: String, x: i32, y: i32) -> u64 {
     let seq = CAPTURE_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
     if let Ok(mut guard) = LAST_SELECTION.lock() {
         *guard = Some(SelectionPayload { text, x, y, source: "ocr".into(), seq });
+    }
+    seq
+}
+
+/// Đọc lại bằng AI xong: thay chữ của đoạn OCR `seq` nếu nó vẫn là đoạn đang hiện (người
+/// dùng chưa bôi đen thứ khác trong lúc chờ). Trả false nếu đã cũ.
+pub fn replace_ocr_text(seq: u64, text: String) -> bool {
+    let Ok(mut guard) = LAST_SELECTION.lock() else { return false };
+    match guard.as_mut() {
+        Some(p) if p.seq == seq && p.source == "ocr" => {
+            p.text = text;
+            p.seq = CAPTURE_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+            true
+        }
+        _ => false,
     }
 }
 

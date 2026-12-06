@@ -34,8 +34,16 @@ pub fn dc_log(msg: String) {
 }
 
 #[tauri::command]
-pub fn get_selection() -> Option<Value> {
-    selection::last_selection_json()
+pub fn get_selection(app: AppHandle) -> Option<Value> {
+    let mut value = selection::last_selection_json()?;
+    // `reread`: chữ này do OCR của Windows đọc từ ảnh chụp và app còn giữ ảnh đó, nên cửa sổ
+    // dịch hiện được nút "đọc lại bằng AI" (shot_reread_ai).
+    let seq = value.get("seq").and_then(|s| s.as_u64()).unwrap_or(0);
+    let can = value.get("source").and_then(|s| s.as_str()) == Some("ocr")
+        && crate::shot::reread_png(seq).is_some()
+        && shot_ai_mode(app) != "never";
+    value["reread"] = Value::Bool(can);
+    Some(value)
 }
 
 #[tauri::command]
@@ -141,21 +149,77 @@ pub async fn llm_translate(
         context
     };
 
-    let system = format!(
+    let (system, user) = translate_prompt(&text, &context, &target, None);
+    llm::complete(&settings, &system, &user, 1500).await
+}
+
+/// Lời nhắc dịch. `alt` = ngôn ngữ thứ hai: đoạn đã là `target` thì mô hình dịch sang `alt`
+/// và mở đầu bằng `llm::ALREADY_MARK` (cửa sổ dịch nhanh). None = luôn dịch sang `target`
+/// (bảng dịch đầy đủ, người dùng tự chọn đích).
+fn translate_prompt(text: &str, context: &str, target: &str, alt: Option<&str>) -> (String, String) {
+    let mut system = format!(
         "Bạn là trình dịch thuật chuyên nghiệp. Dịch đoạn văn bản người dùng đưa sang {}. \
          Chỉ trả về đúng bản dịch, không giải thích, không thêm ngoặc kép bao quanh. \
          Giữ nguyên tên riêng/thuật ngữ kỹ thuật khi phù hợp. \
          Nếu người dùng cung cấp ngữ cảnh, hãy dùng nó để dịch sát nghĩa và đúng giọng điệu hơn.",
-        lang_name(&target)
+        lang_name(target)
     );
-
+    if let Some(alt) = alt {
+        system.push_str(&format!(
+            "\n\nNgoại lệ: nếu đoạn văn bản ĐÃ viết bằng {t} (toàn bộ hoặc gần như toàn bộ, kể cả \
+             {t} không dấu), đừng dịch sang {t} mà dịch sang {a}, và mở đầu câu trả lời bằng đúng \
+             một dòng {m} rồi xuống dòng viết bản dịch. Đoạn chủ yếu là ngôn ngữ khác, chỉ lẫn vài \
+             từ {t}, thì dịch sang {t} như bình thường. Ngoài trường hợp ngoại lệ, tuyệt đối không \
+             viết {m}.",
+            t = lang_name(target),
+            a = lang_name(alt),
+            m = llm::ALREADY_MARK
+        ));
+    }
     let user = if context.trim().is_empty() {
         format!("Văn bản cần dịch:\n{text}")
     } else {
         format!("Ngữ cảnh: {context}\n\nVăn bản cần dịch:\n{text}")
     };
+    (system, user)
+}
 
-    llm::complete(&settings, &system, &user, 1500).await
+#[cfg(test)]
+mod translate_prompt_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_quick_window_asks_for_the_already_mark() {
+        let (sys, user) = translate_prompt("Xin chào", "", "vi", None);
+        assert!(sys.contains("tiếng Việt") && !sys.contains(llm::ALREADY_MARK));
+        assert_eq!(user, "Văn bản cần dịch:\nXin chào");
+        let (sys, user) = translate_prompt("Xin chào", "email công việc", "vi", Some("ja"));
+        assert!(sys.contains(llm::ALREADY_MARK) && sys.contains("tiếng Nhật"));
+        assert!(user.starts_with("Ngữ cảnh: email công việc"));
+    }
+}
+
+/// Dịch cho cửa sổ dịch nhanh: đích và ngữ cảnh lấy từ Cài đặt. Đoạn đã là ngôn ngữ đích
+/// thì mô hình tự dịch sang ngôn ngữ thứ hai (`translate_alt`) trong cùng lượt gọi, không
+/// tốn thêm lượt nào. Trả `{ text, already, lang }`: `lang` = ngôn ngữ của bản dịch;
+/// `already` = đoạn gốc đã là ngôn ngữ đích.
+#[tauri::command]
+pub async fn llm_translate_quick(app: AppHandle, text: String) -> Result<Value, String> {
+    let settings = store::load_settings(&app);
+    let target = settings.translate_target.clone();
+    let alt = llm::alt_target(&target, &settings.translate_alt);
+    let (system, user) = translate_prompt(&text, &settings.default_context, &target, Some(alt));
+    let raw = llm::complete(&settings, &system, &user, 1500).await?;
+    let (already, out) = llm::split_already(&raw);
+    if out.is_empty() {
+        return Err("Phản hồi rỗng từ model.".to_string());
+    }
+    Ok(serde_json::json!({
+        "text": out,
+        "already": already,
+        "from": target,
+        "lang": if already { alt } else { target.as_str() },
+    }))
 }
 
 #[tauri::command]
@@ -732,6 +796,8 @@ pub fn settings_set(app: AppHandle, settings: serde_json::Value) -> Result<(), S
     settings.launcher_hotkey = settings.launcher_hotkey.trim().to_string();
     settings.shot_hotkey = settings.shot_hotkey.trim().to_string();
     settings.shot_ocr_lang = settings.shot_ocr_lang.trim().chars().take(35).collect();
+    settings.shot_ocr_ai = crate::ocr::clean_ai_setting(&settings.shot_ocr_ai).to_string();
+    settings.translate_alt = llm::alt_target(&settings.translate_target, &settings.translate_alt).to_string();
     // Bang tự thêm sai thì báo đúng dòng, không lưu ngầm giá trị hỏng.
     crate::launcher::parse_bangs(&settings.custom_bangs).map_err(|e| format!("Bang tự thêm: {e}"))?;
     crate::selection::parse_app_rules(&settings.flower_apps).map_err(|e| format!("Cách chép theo từng app: {e}"))?;
@@ -1055,35 +1121,119 @@ pub async fn shot_save(app: AppHandle, window: tauri::WebviewWindow, png: String
     Ok(true)
 }
 
-/// 🔎 Đọc chữ trong vùng đã cắt (`png` = ảnh gốc không kèm nét vẽ) bằng OCR của Windows.
+/// 🔎 Đọc chữ trong vùng đã cắt (`png` = ảnh gốc không kèm nét vẽ, vùng đã làm mờ vẫn mờ).
+/// `engine` = "windows": OCR của Windows, ngay trên máy; "ai": gửi vùng ảnh cho mô hình AI
+/// đang dùng (chỉ khi Cài đặt cho phép, xem `shot_ai_mode`).
 /// `action` = "copy": chép chữ vào clipboard; "translate": mở cửa sổ dịch nhanh với chữ đó.
-/// Xong thì lớp phủ đóng; lỗi là mã (`shot.err.<mã>`) và lớp phủ ở lại.
+/// Xong thì lớp phủ đóng; lỗi là mã (`shot.err.<mã>`, riêng AI là `ai:<lý do>`) và lớp phủ
+/// ở lại. Mã "lang": Windows có đọc ra chữ nhưng bỏ sót phần lớn (ngôn ngữ trong ảnh chưa
+/// cài gói OCR): không mở bảng dịch với chữ rác, để lớp phủ hướng dẫn cài ngôn ngữ; `force`
+/// = người dùng bấm "vẫn dùng kết quả này".
 #[tauri::command]
-pub async fn shot_ocr(app: AppHandle, png: String, action: String) -> Result<(), String> {
-    let lang = store::load_settings(&app).shot_ocr_lang;
+pub async fn shot_ocr(app: AppHandle, png: String, action: String, engine: String, force: bool) -> Result<(), String> {
+    let settings = store::load_settings(&app);
     let translate = action == "translate";
-    let text = tauri::async_runtime::spawn_blocking(move || {
-        let bytes = crate::shot::png_from_data_url(&png)?;
-        let text = crate::shot::read_text(&bytes, &lang)?;
-        if !translate {
-            crate::shot::copy_text(&text)?;
+    let run = crate::shot::current_run();
+    let ai_mode = crate::ocr::ai_mode(&settings.shot_ocr_ai, crate::chat::has_key(&settings));
+    // Ảnh Windows vừa đọc: giữ lại để cửa sổ dịch còn đọc lại bằng AI được (shot.rs REREAD).
+    let mut kept: Option<Vec<u8>> = None;
+    let text = if engine == "ai" {
+        // Trang không tự quyết được việc gửi ảnh đi: kiểm lại theo Cài đặt.
+        if ai_mode == "never" {
+            return Err("nokey".into());
         }
-        Ok::<String, &'static str>(text)
-    })
-    .await
-    .map_err(|_| "ocr".to_string())?
-    .map_err(str::to_string)?;
+        let bytes = crate::shot::png_from_data_url(&png).map_err(str::to_string)?;
+        if bytes.len() > crate::ocr::AI_IMAGE_MAX {
+            return Err("big".into());
+        }
+        let raw = crate::llm::complete_image(&settings, crate::ocr::AI_SYSTEM, crate::ocr::AI_USER, &bytes, crate::ocr::AI_MAX_TOKENS)
+            .await
+            .map_err(|e| format!("ai:{e}"))?;
+        crate::ocr::clean_ai_text(&raw).ok_or_else(|| "notext".to_string())?
+    } else {
+        let lang = settings.shot_ocr_lang.clone();
+        let (text, bytes) = tauri::async_runtime::spawn_blocking(move || {
+            let bytes = crate::shot::png_from_data_url(&png)?;
+            let read = crate::shot::read_text(&bytes, &lang)?;
+            if !force && crate::ocr::looks_unreadable(read.coverage) {
+                return Err("lang");
+            }
+            Ok::<_, &'static str>((read.text, bytes))
+        })
+        .await
+        .map_err(|_| "ocr".to_string())?
+        .map_err(str::to_string)?;
+        if translate && ai_mode != "never" {
+            kept = Some(bytes);
+        }
+        text
+    };
+    // AI đọc mất vài giây: người dùng đã bấm Esc (hoặc chụp lần khác) thì bỏ kết quả, không
+    // tự dưng chép đè clipboard hay bật cửa sổ dịch.
+    if !crate::shot::still_open(run) {
+        return Ok(());
+    }
+    if !translate {
+        let copy = text.clone();
+        tauri::async_runtime::spawn_blocking(move || crate::shot::copy_text(&copy))
+            .await
+            .map_err(|_| "clipboard".to_string())?
+            .map_err(str::to_string)?;
+    }
     crate::shot::close(&app);
     if translate {
         // Cửa sổ dịch nhanh hiện ở chỗ con trỏ, đọc chữ qua get_selection như khi bôi đen.
         let app2 = app.clone();
         let _ = app.run_on_main_thread(move || {
             let (x, y) = app2.cursor_position().map(|p| (p.x as i32, p.y as i32)).unwrap_or((100, 100));
-            selection::set_ocr_selection(text, x, y);
+            let seq = selection::set_ocr_selection(text, x, y);
+            if let Some(png) = kept {
+                crate::shot::keep_reread(seq, png);
+            }
             windows::open_quick(&app2, x, y);
         });
     }
     Ok(())
+}
+
+/// 🤖 Cửa sổ dịch: chữ OCR của Windows ra sai (thường do máy không có gói OCR của ngôn ngữ
+/// trong ảnh) → đọc lại chính vùng ảnh đó bằng AI rồi thay chữ của đoạn `seq`. Trang gọi
+/// lại get_selection để dịch chữ mới. Lỗi là mã: "stale" (ảnh không còn / đã chọn thứ khác),
+/// "nokey", "notext", `ai:<lý do>`.
+#[tauri::command]
+pub async fn shot_reread_ai(app: AppHandle, seq: u64) -> Result<(), String> {
+    let settings = store::load_settings(&app);
+    if crate::ocr::ai_mode(&settings.shot_ocr_ai, crate::chat::has_key(&settings)) == "never" {
+        return Err("nokey".into());
+    }
+    let png = crate::shot::reread_png(seq).ok_or_else(|| "stale".to_string())?;
+    let raw = crate::llm::complete_image(&settings, crate::ocr::AI_SYSTEM, crate::ocr::AI_USER, &png, crate::ocr::AI_MAX_TOKENS)
+        .await
+        .map_err(|e| format!("ai:{e}"))?;
+    let text = crate::ocr::clean_ai_text(&raw).ok_or_else(|| "notext".to_string())?;
+    if !selection::replace_ocr_text(seq, text) {
+        return Err("stale".into());
+    }
+    crate::shot::clear_reread();
+    Ok(())
+}
+
+/// Mở trang "Ngôn ngữ & khu vực" của Cài đặt Windows (nơi thêm ngôn ngữ kèm gói OCR) rồi
+/// đóng lớp phủ, vì lớp phủ luôn-nổi sẽ che mất cửa sổ Cài đặt. Địa chỉ cố định, trang không
+/// truyền gì vào.
+#[tauri::command]
+pub fn shot_open_lang_settings(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    crate::shot::close(&app);
+    app.opener().open_url("ms-settings:regionlanguage", None::<&str>).map_err(|_| "fail".to_string())
+}
+
+/// Lớp phủ hỏi lúc mở: "always" (đọc thẳng bằng AI) | "ask" (Windows không đọc được thì
+/// hiện nút "Đọc bằng AI") | "never" (đã tắt, hoặc chưa có key / chưa đăng nhập).
+#[tauri::command]
+pub fn shot_ai_mode(app: AppHandle) -> &'static str {
+    let s = store::load_settings(&app);
+    crate::ocr::ai_mode(&s.shot_ocr_ai, crate::chat::has_key(&s))
 }
 
 /// Các ngôn ngữ OCR Windows đã cài, `[mã, tên]`, cho ô chọn trong Cài đặt.

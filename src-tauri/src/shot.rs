@@ -3,8 +3,9 @@
 // dùng khoanh vùng, vẽ chú thích, rồi chép vào clipboard hoặc lưu PNG.
 //
 // Ảnh không rời khỏi máy: khung hình gốc nằm trong RAM (FRAME) cho tới khi trang lấy về,
-// trang chỉ gửi lại vùng đã cắt khi người dùng bấm chép / lưu. Cửa sổ dựng lúc chụp, đóng
-// là huỷ. Hình học vùng chọn: app/js/shot-core.js (thuần). Chỉ Windows.
+// trang chỉ gửi lại vùng đã cắt khi người dùng bấm chép / lưu. Ngoại lệ duy nhất là đọc chữ
+// bằng AI (ocr.rs), chỉ chạy khi người dùng bấm hoặc đã bật trong Cài đặt. Cửa sổ dựng lúc
+// chụp, đóng là huỷ. Hình học vùng chọn: app/js/shot-core.js (thuần). Chỉ Windows.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -25,6 +26,9 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 static READY: AtomicBool = AtomicBool::new(false);
 /// Số thứ tự lần chụp: bộ canh giờ của lần trước không được dọn nhầm lần sau.
 static RUN: AtomicU64 = AtomicU64::new(0);
+/// Lần chụp gần nhất đã bị đóng (Esc, ✕, xong việc): việc chạy lâu (đọc chữ bằng AI) hỏi
+/// `still_open` để không mở cửa sổ dịch cho một lần chụp người dùng đã huỷ.
+static CLOSED_RUN: AtomicU64 = AtomicU64::new(0);
 /// Khung hình gốc (file BMP 32-bit) chờ trang lấy về; lấy xong là bỏ khỏi đây.
 static FRAME: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
@@ -32,9 +36,52 @@ static FRAME: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 /// đúng chỗ vùng chọn nhờ nó.
 static ORIGIN: Mutex<(i32, i32)> = Mutex::new((0, 0));
 
+/// Ảnh vừa đưa cho OCR của Windows, giữ lại trong RAM để cửa sổ dịch còn "đọc lại bằng AI"
+/// được: bộ đọc sai ngôn ngữ (máy chỉ có gói tiếng Anh, ảnh là chữ Nhật) không báo lỗi mà
+/// trả chữ rác, và người dùng chỉ thấy điều đó sau khi lớp phủ đã đóng. Gắn với `seq` của
+/// đoạn chữ OCR; bỏ đi khi chụp lần mới, khi đã đọc lại, hoặc sau REREAD_TTL.
+struct Reread {
+    seq: u64,
+    png: Vec<u8>,
+    at: std::time::Instant,
+}
+
+static REREAD: Mutex<Option<Reread>> = Mutex::new(None);
+const REREAD_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// Giữ `png` cho đoạn chữ `seq`. Ảnh lớn hơn trần gửi cho AI thì không giữ (không có nút).
+pub fn keep_reread(seq: u64, png: Vec<u8>) {
+    let keep = png.len() <= crate::ocr::AI_IMAGE_MAX;
+    *REREAD.lock().unwrap_or_else(|e| e.into_inner()) =
+        keep.then(|| Reread { seq, png, at: std::time::Instant::now() });
+}
+
+/// Ảnh đang giữ cho đoạn chữ `seq`, nếu còn hạn.
+pub fn reread_png(seq: u64) -> Option<Vec<u8>> {
+    let mut guard = REREAD.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.as_ref().is_some_and(|r| r.at.elapsed() > REREAD_TTL) {
+        *guard = None;
+    }
+    guard.as_ref().filter(|r| r.seq == seq).map(|r| r.png.clone())
+}
+
+pub fn clear_reread() {
+    *REREAD.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// selection.rs hỏi để KHÔNG coi cú kéo khoanh vùng là bôi đen văn bản.
 pub fn active() -> bool {
     ACTIVE.load(Ordering::SeqCst)
+}
+
+/// Số thứ tự của lần chụp đang mở (0 = chưa chụp lần nào).
+pub fn current_run() -> u64 {
+    RUN.load(Ordering::SeqCst)
+}
+
+/// Lần chụp `run` còn mở không: chưa bị đóng và chưa có lần chụp mới thay thế.
+pub fn still_open(run: u64) -> bool {
+    run_open(run, RUN.load(Ordering::SeqCst), CLOSED_RUN.load(Ordering::SeqCst))
 }
 
 // ─── Hàm thuần ───────────────────────────────────────────────────────────────
@@ -62,6 +109,11 @@ pub fn opaque(bgra: &mut [u8]) {
     for px in bgra.chunks_exact_mut(4) {
         px[3] = 255;
     }
+}
+
+/// `run` còn mở khi nó là lần chụp hiện tại và chưa bị đóng.
+pub fn run_open(run: u64, current: u64, closed: u64) -> bool {
+    run != 0 && run == current && run != closed
 }
 
 /// Màn hình (x, y, w, h) chứa điểm (px, py); không màn nào chứa thì lấy màn đầu.
@@ -158,6 +210,7 @@ pub fn start(app: &AppHandle, delay_ms: u64) {
         return;
     }
     READY.store(false, Ordering::SeqCst);
+    clear_reread();
     let run = RUN.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
     // Luồng riêng: dựng cửa sổ trên main thread làm treo WebView2 (xem windows.rs).
@@ -229,6 +282,7 @@ pub fn ready(app: &AppHandle) {
 /// Kết thúc lần chụp (Esc, ✕, Alt+F4, chép / lưu xong, hoặc lỗi): ẩn ngay, bỏ khung hình,
 /// huỷ cửa sổ ở luồng riêng rồi mới cho chụp lần mới.
 pub fn close(app: &AppHandle) {
+    CLOSED_RUN.store(RUN.load(Ordering::SeqCst), Ordering::SeqCst);
     take_frame();
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.hide();
@@ -277,7 +331,7 @@ pub fn rgba_to_bgra(rgba: &[u8]) -> Vec<u8> {
 }
 
 /// Đọc chữ trong ảnh PNG của vùng chọn (ocr.rs). Lỗi là mã (`shot.err.<mã>`).
-pub fn read_text(png: &[u8], lang: &str) -> Result<String, &'static str> {
+pub fn read_text(png: &[u8], lang: &str) -> Result<crate::ocr::Read, &'static str> {
     let img = tauri::image::Image::from_bytes(png).map_err(|_| "image")?;
     crate::ocr::recognize(&rgba_to_bgra(img.rgba()), img.width(), img.height(), lang)
 }
@@ -617,6 +671,30 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_or_replaced_capture_is_no_longer_open() {
+        assert!(run_open(3, 3, 2));
+        // Người dùng bấm Esc trong lúc AI đang đọc.
+        assert!(!run_open(3, 3, 3));
+        // Đã chụp lần mới.
+        assert!(!run_open(3, 4, 3));
+        assert!(!run_open(0, 0, 0));
+    }
+
+    #[test]
+    fn the_image_kept_for_an_ai_reread_belongs_to_one_selection() {
+        keep_reread(5, vec![1, 2, 3]);
+        assert_eq!(reread_png(5), Some(vec![1, 2, 3]));
+        assert_eq!(reread_png(6), None);
+        // Quá trần gửi cho AI: không giữ, và ảnh cũ cũng bị bỏ.
+        keep_reread(7, vec![0; crate::ocr::AI_IMAGE_MAX + 1]);
+        assert_eq!(reread_png(7), None);
+        assert_eq!(reread_png(5), None);
+        keep_reread(8, vec![9]);
+        clear_reread();
+        assert_eq!(reread_png(8), None);
+    }
+
+    #[test]
     fn data_url_must_be_a_real_png() {
         use base64::Engine;
         let enc = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
@@ -697,8 +775,9 @@ mod tests {
     fn live_ocr_reads_text_from_a_png() {
         let path = std::env::var("DC_OCR_PNG").expect("đặt DC_OCR_PNG");
         let expect = std::env::var("DC_OCR_EXPECT").expect("đặt DC_OCR_EXPECT");
-        let text = read_text(&std::fs::read(path).unwrap(), "").unwrap();
-        println!("OCR: {text:?}");
+        let read = read_text(&std::fs::read(path).unwrap(), "").unwrap();
+        println!("OCR: {read:?}");
+        let text = read.text;
         assert!(text.contains(&expect), "{text:?} không chứa {expect:?}");
     }
 

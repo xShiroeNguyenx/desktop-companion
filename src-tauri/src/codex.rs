@@ -317,6 +317,18 @@ pub fn flatten_history(messages: &[ChatMsg]) -> String {
     out
 }
 
+/// `input` của `turn/start`: chữ, kèm một ảnh (data URL) nếu có. Ảnh đứng trước chữ. Dạng
+/// `{ type: "image", url }` lấy từ `codex app-server generate-json-schema` (0.163); ảnh đi
+/// thẳng trong tin nhắn, không ghi ra đĩa và không cần tool `view_image` (vẫn tắt).
+pub fn turn_input(text: &str, image: Option<&str>) -> Value {
+    let mut items = Vec::new();
+    if let Some(url) = image {
+        items.push(json!({ "type": "image", "url": url }));
+    }
+    items.push(json!({ "type": "text", "text": text }));
+    Value::Array(items)
+}
+
 /// Lỗi này có phải do chưa đăng nhập / phiên hết hạn không. App-server không có mã
 /// riêng cho ca này nên so theo chuỗi.
 pub fn looks_like_auth_error(text: &str) -> bool {
@@ -654,11 +666,14 @@ impl Server {
     }
 
     /// Một lượt hỏi-đáp trên thread mới. `on_delta` nhận từng mẩu chữ. `cancel` bật
-    /// lên thì ngắt lượt và trả phần đã có. `model` rỗng = mặc định của Codex.
+    /// lên thì ngắt lượt và trả phần đã có. `model` rỗng = mặc định của Codex. `image` =
+    /// data URL của một ảnh gửi kèm (đọc chữ trong ảnh chụp màn hình).
+    #[allow(clippy::too_many_arguments)]
     pub fn turn(
         &self,
         system: &str,
         input: &str,
+        image: Option<&str>,
         model: &str,
         cwd: &Path,
         cancel: &AtomicBool,
@@ -689,7 +704,7 @@ impl Server {
 
         let (tx, rx) = mpsc::channel();
         lock(&self.threads).insert(thread.clone(), tx);
-        let result = self.run_turn(&thread, input, model, cancel, &rx, &mut on_delta);
+        let result = self.run_turn(&thread, turn_input(input, image), model, cancel, &rx, &mut on_delta);
         lock(&self.threads).remove(&thread);
         // Trả thread lại cho Codex dọn. Bản cũ không có lệnh này thì thôi.
         let _ = self.request("thread/unsubscribe", json!({ "threadId": thread }), Duration::from_secs(3));
@@ -699,13 +714,13 @@ impl Server {
     fn run_turn(
         &self,
         thread: &str,
-        input: &str,
+        input: Value,
         model: &str,
         cancel: &AtomicBool,
         rx: &mpsc::Receiver<(String, Value)>,
         on_delta: &mut impl FnMut(&str),
     ) -> Result<String, String> {
-        let mut params = json!({ "threadId": thread, "input": [{ "type": "text", "text": input }] });
+        let mut params = json!({ "threadId": thread, "input": input });
         if let Some(effort) = pick_effort(&self.models().unwrap_or_default(), model) {
             params["effort"] = effort.into();
         }
@@ -964,14 +979,24 @@ enum Chunk {
 
 /// Trả lời có stream, dùng trong async: lượt chạy ở luồng riêng (đọc pipe là việc
 /// chặn), chữ về qua kênh. `on_delta` trả false = dừng sớm.
-pub async fn stream<F: FnMut(&str) -> bool>(system: &str, input: &str, model: &str, mut on_delta: F) -> Result<String, String> {
+pub async fn stream<F: FnMut(&str) -> bool>(system: &str, input: &str, model: &str, on_delta: F) -> Result<String, String> {
+    stream_input(system, input, None, model, on_delta).await
+}
+
+async fn stream_input<F: FnMut(&str) -> bool>(
+    system: &str,
+    input: &str,
+    image: Option<String>,
+    model: &str,
+    mut on_delta: F,
+) -> Result<String, String> {
     let work = ctx()?.work.clone();
     let (tx, mut rx) = tauri::async_runtime::channel::<Chunk>(64);
     let cancel = Arc::new(AtomicBool::new(false));
     let (system, input, model, flag) = (system.to_string(), input.to_string(), model.to_string(), cancel.clone());
     std::thread::spawn(move || {
         let result = acquire().and_then(|server| {
-            server.turn(&system, &input, &model, &work, &flag, |delta| {
+            server.turn(&system, &input, image.as_deref(), &model, &work, &flag, |delta| {
                 let _ = tx.blocking_send(Chunk::Delta(delta.to_string()));
             })
         });
@@ -996,6 +1021,15 @@ pub async fn stream<F: FnMut(&str) -> bool>(system: &str, input: &str, model: &s
 /// Một câu hỏi, một câu trả lời (dịch, trả lời nhanh, pet tự lên tiếng).
 pub async fn complete(system: &str, user: &str, model: &str) -> Result<String, String> {
     let text = stream(system, user, model, |_| true).await?;
+    if text.trim().is_empty() {
+        return Err("Phản hồi rỗng từ ChatGPT.".to_string());
+    }
+    Ok(text)
+}
+
+/// Một câu hỏi kèm một ảnh (`image` = data URL), một câu trả lời: đọc chữ trong ảnh.
+pub async fn complete_image(system: &str, user: &str, image: String, model: &str) -> Result<String, String> {
+    let text = stream_input(system, user, Some(image), model, |_| true).await?;
     if text.trim().is_empty() {
         return Err("Phản hồi rỗng từ ChatGPT.".to_string());
     }
@@ -1437,6 +1471,7 @@ mod tests {
             .turn(
                 "You are a tiny desktop pet. Always answer with exactly one short sentence that starts with [happy].",
                 &flatten_history(&[ChatMsg::user("Tên em là Miu nhé", ""), ChatMsg::assistant("[happy] Dạ!"), ChatMsg::user("Em tên gì?", "")]),
+                None,
                 "",
                 &work,
                 &AtomicBool::new(false),
@@ -1446,6 +1481,40 @@ mod tests {
         eprintln!("reply ({chunks} mẩu): {reply}");
         assert!(reply.contains("[happy]") && reply.contains("Miu"), "{reply}");
         assert!(chunks > 1, "chữ phải về từng mẩu");
+        server.shutdown();
+        let _ = std::fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn turn_input_puts_the_image_before_the_text() {
+        assert_eq!(turn_input("hi", None), json!([{ "type": "text", "text": "hi" }]));
+        assert_eq!(
+            turn_input("read", Some("data:image/png;base64,AAAA")),
+            json!([{ "type": "image", "url": "data:image/png;base64,AAAA" }, { "type": "text", "text": "read" }])
+        );
+    }
+
+    /// Đọc chữ thật trong một ảnh PNG qua ChatGPT: TỐN một ít hạn mức. Đặt `DC_CODEX_HOME`
+    /// (thư mục đã đăng nhập), `DC_OCR_PNG` (đường dẫn ảnh), `DC_OCR_EXPECT` (chữ phải thấy),
+    /// rồi `cargo test codex_live_image -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn codex_live_image() {
+        use base64::Engine;
+        let home = PathBuf::from(std::env::var("DC_CODEX_HOME").expect("đặt DC_CODEX_HOME"));
+        let png = std::fs::read(std::env::var("DC_OCR_PNG").expect("đặt DC_OCR_PNG")).unwrap();
+        let expect = std::env::var("DC_OCR_EXPECT").expect("đặt DC_OCR_EXPECT");
+        let work = std::env::temp_dir().join(format!("dc-codex-image-{}", std::process::id()));
+        std::fs::create_dir_all(&work).unwrap();
+        let (binary, _) = detect(&work.join("cli"));
+        let server = Server::spawn(&binary.expect("không thấy codex"), &home, &work, true, Box::new(|_| {})).expect("spawn");
+        assert!(server.account().unwrap().is_some(), "CODEX_HOME này chưa đăng nhập");
+        let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&png));
+        let reply = server
+            .turn(crate::ocr::AI_SYSTEM, crate::ocr::AI_USER, Some(&url), "", &work, &AtomicBool::new(false), |_| {})
+            .expect("turn");
+        eprintln!("reply: {reply}");
+        assert!(reply.contains(&expect), "{reply:?} không chứa {expect:?}");
         server.shutdown();
         let _ = std::fs::remove_dir_all(&work);
     }

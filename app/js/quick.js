@@ -9,6 +9,8 @@
   // Lần bắt chữ đang hiện (seq) và có dán đè lại được vào app nguồn không.
   let lastSeq = 0;
   let canReplace = false;
+  // Chữ đến từ OCR của Windows và app còn giữ ảnh: đọc lại bằng AI được (nút 🤖).
+  let canReread = false;
   // Chữ chờ đang hiện ở khung bản dịch / nội dung gốc (khoá i18n), '' = đang hiện văn bản thật.
   let resultKey = '';
   let sourceKey = '';
@@ -68,7 +70,9 @@
     lastResult = '';
     lastSource = '';
     canReplace = false;
+    canReread = false;
     paintReplace();
+    paintReread();
     $('source').textContent = '...';
     resultKey = 'quick.translating';
     sourceKey = '';
@@ -94,14 +98,22 @@
     lastSource = sel.text;
     lastSeq = sel.seq || 0;
     canReplace = !!sel.replace;
+    canReread = !!sel.reread;
+    paintReread();
     try {
       // Empty context → Rust falls back to the default context from Settings.
-      const out = await invoke('llm_translate', { text: sel.text, context: '', target: '' });
+      // Rust tự lấy đích + ngữ cảnh từ Cài đặt; đoạn đã là ngôn ngữ đích thì mô hình dịch
+      // sang ngôn ngữ thứ hai và báo `already`.
+      const res = await invoke('llm_translate_quick', { text: sel.text });
+      const out = res.text;
       lastResult = out;
       resultKey = '';
       $('result').textContent = out;
       $('result').classList.remove('empty');
       paintReplace();
+      if (res.already) {
+        setStatus(T('quick.already', { from: T('quick.lang.' + res.from), to: T('quick.lang.' + res.lang) }));
+      }
     } catch (e) {
       resultKey = '';
       $('result').textContent = '';
@@ -144,6 +156,34 @@
     }
     btn.disabled = false;
     paintReplace();
+  });
+
+  // 🤖 Đọc lại bằng AI: OCR của Windows gặp ngôn ngữ nó không có gói thì trả chữ rác chứ
+  // không báo lỗi. Rust gửi lại chính vùng ảnh đó cho AI, thay chữ gốc, rồi dịch lại.
+  function paintReread() {
+    $('rereadBtn').style.display = canReread ? '' : 'none';
+  }
+  $('rereadBtn').addEventListener('click', async () => {
+    if (!canReread) return;
+    const btn = $('rereadBtn');
+    btn.disabled = true;
+    setStatus(T('quick.rereading'));
+    try {
+      await invoke('shot_reread_ai', { seq: lastSeq });
+      btn.disabled = false;
+      run();
+      return;
+    } catch (e) {
+      const code = String(e);
+      if (code === 'stale') { canReread = false; paintReread(); }
+      setStatus(
+        code.startsWith('ai:')
+          ? T('quick.reread.err.ai', { msg: code.slice(3) })
+          : T(['stale', 'nokey', 'notext'].includes(code) ? 'quick.reread.err.' + code : 'quick.reread.err.fail'),
+        'err'
+      );
+    }
+    btn.disabled = false;
   });
 
   // Nội dung gốc ẩn mặc định; nút 👁 bật/tắt.

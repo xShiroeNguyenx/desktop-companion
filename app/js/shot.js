@@ -16,13 +16,28 @@
   const textIn = $('textIn');
 
   const COLORS = ['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#ffffff', '#111111'];
-  const ERR_CODES = ['image', 'clipboard', 'write', 'noocr', 'notext', 'ocr', 'pins'];
+  const ERR_CODES = ['image', 'clipboard', 'write', 'noocr', 'notext', 'ocr', 'pins', 'nokey', 'big'];
+  // Tên các ngôn ngữ OCR Windows đã cài, để câu hướng dẫn nói rõ máy đang đọc được gì.
+  let ocrLangNames = '';
+  invoke('shot_ocr_langs').then((list) => { ocrLangNames = list.map(([, name]) => name).join(', '); }).catch(() => {});
 
   let W = 0; // cỡ ảnh = cỡ màn hình tính bằng pixel thật
   let H = 0;
   let sel = null; // vùng chọn đã chốt { x, y, w, h }
   let shapes = []; // nét chú thích đã vẽ, theo thứ tự (hoàn tác = bỏ cái cuối)
-  let tool = 'select'; // 'select' | 'pen' | 'line' | 'arrow' | 'rect' | 'marker' | 'text'
+  let tool = 'select'; // 'select' | 'pen' | 'line' | 'arrow' | 'rect' | 'marker' | 'text' | 'step' | 'blur'
+  // 🤖 Đọc chữ bằng AI (Rust: shot_ai_mode): 'always' | 'ask' | 'never'. Hỏi lúc mở; chưa
+  // có câu trả lời thì coi như 'never' (không gửi ảnh đi khi chưa chắc).
+  let aiMode = 'never';
+  // Nút 🤖 trên thanh công cụ: bấm là đọc chữ bằng AI rồi dịch luôn (OCR của Windows không
+  // báo lỗi khi gặp ngôn ngữ nó không có gói, chỉ trả chữ rác, nên phải có lối đi thẳng tới
+  // AI). Chỉ hiện ở chế độ 'ask'; ở 'always' thì 🌐 / 📄 đã đọc bằng AI sẵn.
+  invoke('shot_ai_mode').then((m) => {
+    aiMode = String(m);
+    $('aiBtn').style.display = aiMode === 'ask' ? '' : 'none';
+    placeToolbar(); // thanh công cụ vừa rộng thêm một nút
+  }).catch(() => {});
+  const mosaic = document.createElement('canvas'); // canvas tạm cho ô khảm, dùng lại
   let color = COLORS[0];
   let width = C.DEFAULT_WIDTH; // nấc độ dày nét, lăn chuột để đổi
   let widthTimer = 0;
@@ -39,7 +54,29 @@
 
   // ─── Vẽ ────────────────────────────────────────────────────────────────────
 
+  /**
+   * ▦ Làm mờ: vẽ lại vùng ảnh GỐC bên dưới thành các ô khảm to (thu vùng đó về lưới
+   * cols × rows rồi phóng lại không làm mịn). Lấy từ ảnh gốc chứ không từ canvas, nên
+   * không phụ thuộc thứ tự vẽ và không bao giờ để lộ pixel thật.
+   */
+  function paintBlur(c, s) {
+    const r = C.cropRect(C.normRect(s.x1, s.y1, s.x2, s.y2), W, H);
+    if (r.w < 1 || r.h < 1) return;
+    const g = C.mosaicGrid(r.w, r.h, C.mosaicBlock(r.w, r.h, s.k));
+    mosaic.width = g.cols;
+    mosaic.height = g.rows;
+    const m = mosaic.getContext('2d');
+    m.imageSmoothingEnabled = true;
+    m.imageSmoothingQuality = 'high';
+    m.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, g.cols, g.rows);
+    c.save();
+    c.imageSmoothingEnabled = false;
+    c.drawImage(mosaic, 0, 0, g.cols, g.rows, r.x, r.y, r.w, r.h);
+    c.restore();
+  }
+
   function paintShape(c, s) {
+    if (s.type === 'blur') { paintBlur(c, s); return; }
     c.save();
     c.strokeStyle = s.color;
     c.fillStyle = s.color;
@@ -76,6 +113,20 @@
         c.fill();
         c.stroke();
       }
+    } else if (s.type === 'step') {
+      // ① Vòng tròn đánh số: nền màu đang chọn, viền mảnh + số tương phản.
+      const ink = C.inkOn(s.color);
+      c.beginPath();
+      c.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      c.fill();
+      c.lineWidth = Math.max(1, s.r / 8);
+      c.strokeStyle = ink === '#ffffff' ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.7)';
+      c.stroke();
+      c.fillStyle = ink;
+      c.font = `700 ${s.r * (s.n > 9 ? 1.0 : 1.25)}px "Segoe UI", sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(String(s.n), s.x, s.y + s.r * 0.06);
     } else if (s.type === 'text') {
       c.font = `600 ${s.size}px "Segoe UI", sans-serif`;
       c.textBaseline = 'top';
@@ -171,9 +222,18 @@
     statusEl.style.top = sy + 'px';
   }
 
-  function setStatus(msg, kind) {
+  /** `actions` = [{ label, run }]: thêm các nút vào dòng trạng thái (vd "Đọc bằng AI"). */
+  function setStatus(msg, kind, actions) {
     statusEl.textContent = msg || '';
     statusEl.className = (msg ? 'show' : '') + (kind ? ' ' + kind : '');
+    if (!msg) return;
+    for (const action of actions || []) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = action.label;
+      b.addEventListener('click', action.run);
+      statusEl.appendChild(b);
+    }
   }
 
   function setTool(next) {
@@ -246,8 +306,15 @@
     canvas.setPointerCapture(e.pointerId);
     if (tool !== 'select' && hit === 'move') {
       if (tool === 'text') { openText(x, y); e.preventDefault(); return; }
+      if (tool === 'step') {
+        // Bấm là đặt luôn một vòng số, không cần kéo.
+        shapes.push({ type: 'step', x, y, n: C.nextStep(shapes), color, r: C.strokeFor('step', width) * kx() });
+        syncUndo();
+        redraw();
+        return;
+      }
       const free = tool === 'pen' || tool === 'marker'; // nét vẽ tay: chuỗi điểm
-      const base = { type: tool, color, lw: C.strokeFor(tool, width) * kx() };
+      const base = { type: tool, color, lw: C.strokeFor(tool, width) * kx(), k: kx() };
       drag = { kind: 'shape', shape: free ? { ...base, pts: [[x, y]] } : { ...base, x1: x, y1: y, x2: x, y2: y } };
     } else {
       drag = { kind: 'sel', mode: hit, start: sel ? { ...sel } : null, x0: x, y0: y, rect: null };
@@ -318,45 +385,66 @@
 
   /**
    * PNG (data URL) của vùng chọn: phần ảnh gốc được cắt + các nét chú thích.
-   * `plain`: bỏ nét chú thích và phóng `scale` lần (ảnh đưa cho bộ đọc chữ).
+   * `plain`: bỏ nét chú thích và phóng `scale` lần (ảnh đưa cho bộ đọc chữ). Vùng đã làm
+   * mờ thì ở ảnh nào cũng mờ: người dùng che nó đi thì bộ đọc chữ (nhất là AI, vì ảnh rời
+   * máy) cũng không được thấy.
    */
   function render(plain, scale = 1) {
     const out = document.createElement('canvas');
-    out.width = sel.w * scale;
-    out.height = sel.h * scale;
+    out.width = Math.max(1, Math.round(sel.w * scale));
+    out.height = Math.max(1, Math.round(sel.h * scale));
     const c = out.getContext('2d');
     c.imageSmoothingQuality = 'high';
     c.drawImage(img, sel.x, sel.y, sel.w, sel.h, 0, 0, out.width, out.height);
-    if (!plain) {
-      c.translate(-sel.x, -sel.y);
-      shapes.forEach((s) => paintShape(c, s));
-    }
+    const sx = out.width / sel.w;
+    const sy = out.height / sel.h;
+    c.setTransform(sx, 0, 0, sy, -sel.x * sx, -sel.y * sy);
+    shapes.forEach((s) => { if (!plain || s.type === 'blur') paintShape(c, s); });
     return out.toDataURL('image/png');
+  }
+
+  /** Ảnh gửi cho AI: thu nhỏ dần cho tới khi vừa trần cỡ; vẫn quá lớn thì null. */
+  function renderForAi() {
+    let scale = C.aiScale(sel.w, sel.h);
+    for (let i = 0; i < 5; i++) {
+      const png = render(true, scale);
+      if (png.length <= C.AI_MAX_CHARS) return png;
+      scale *= 0.75;
+    }
+    return null;
   }
 
   const errText = (e) => {
     const code = String(e);
+    // Lỗi từ nhà cung cấp AI đi kèm lý do thật (hết hạn mức, sai key, mất mạng...).
+    if (code.startsWith('ai:')) return T('shot.err.ai', { msg: code.slice(3) });
+    if (code === 'lang') return T('shot.err.lang', { langs: ocrLangNames || T('shot.langNone') });
     return T(ERR_CODES.includes(code) ? 'shot.err.' + code : 'shot.err.fail');
   };
 
   /**
    * Kết thúc lần chụp theo `kind`: 'copy' (chép ảnh), 'save' (lưu file), 'translate' / 'text'
    * (đọc chữ trong ảnh rồi dịch / chép chữ), 'pin' (ghim lên màn hình). Xong thì Rust tự
-   * đóng cửa sổ; lỗi thì ở lại và báo lý do.
+   * đóng cửa sổ; lỗi thì ở lại và báo lý do. `engine` = 'ai': người dùng vừa bấm "Đọc bằng
+   * AI" (đọc chữ bằng mô hình AI thay cho OCR của Windows); 'force': dùng kết quả của Windows
+   * dù nó có vẻ đã bỏ sót phần lớn chữ (lỗi "lang").
    */
-  async function finish(kind) {
+  async function finish(kind, engine) {
     commitText();
     if (busy || !C.usable(sel)) return;
     busy = true;
     clearTimeout(widthTimer);
-    setStatus(T(kind === 'translate' || kind === 'text' ? 'shot.reading' : 'shot.working'));
+    const reading = kind === 'translate' || kind === 'text';
+    const ai = reading && aiMode !== 'never' && (engine === 'ai' || aiMode === 'always');
+    setStatus(T(ai ? 'shot.readingAi' : reading ? 'shot.reading' : 'shot.working'));
     try {
       if (kind === 'save') {
         const done = await invoke('shot_save', { png: render(), name: C.fileName(new Date()) });
         if (!done) setStatus(''); // bấm Huỷ ở hộp Lưu: ở lại để chép hoặc lưu lại
-      } else if (kind === 'translate' || kind === 'text') {
-        const png = render(true, C.ocrScale(sel.w, sel.h));
-        await invoke('shot_ocr', { png, action: kind === 'translate' ? 'translate' : 'copy' });
+      } else if (reading) {
+        const png = ai ? renderForAi() : render(true, C.ocrScale(sel.w, sel.h));
+        if (!png) throw 'big';
+        await invoke('shot_ocr', { png, action: kind === 'translate' ? 'translate' : 'copy', engine: ai ? 'ai' : 'windows', force: engine === 'force' });
       } else if (kind === 'pin') {
         await invoke('shot_pin', { png: render(), x: sel.x, y: sel.y, w: sel.w, h: sel.h });
       } else {
@@ -364,7 +452,15 @@
       }
     } catch (e) {
       log('[shot] ' + kind + ': ' + e);
-      setStatus(errText(e), 'err');
+      // Windows không đọc được: mời đọc bằng AI. Ảnh chỉ được gửi đi sau cú bấm này.
+      const code = String(e);
+      const actions = [];
+      // Ảnh có chữ mà Windows không có gói OCR cho ngôn ngữ đó: dẫn tới chỗ cài, và vẫn cho
+      // dùng kết quả nếu phép đo đoán sai (ảnh nhiều biểu tượng / hình vẽ).
+      if (code === 'lang') actions.push({ label: T('shot.langOpen'), run: () => invoke('shot_open_lang_settings') });
+      if (reading && !ai && C.aiFallback(code, aiMode)) actions.push({ label: T('shot.aiBtn'), run: () => finish(kind, 'ai') });
+      if (code === 'lang') actions.push({ label: T('shot.langForce'), run: () => finish(kind, 'force') });
+      setStatus(errText(e), 'err', actions);
     }
     busy = false;
   }
@@ -392,6 +488,7 @@
   $('undoBtn').addEventListener('click', undo);
   $('copyBtn').addEventListener('click', () => finish('copy'));
   $('saveBtn').addEventListener('click', () => finish('save'));
+  $('aiBtn').addEventListener('click', () => finish('translate', 'ai'));
   $('ocrBtn').addEventListener('click', () => finish('translate'));
   $('textBtn').addEventListener('click', () => finish('text'));
   $('pinBtn').addEventListener('click', () => finish('pin'));

@@ -155,7 +155,62 @@
   function strokeFor(tool, w) {
     if (tool === 'marker') return w * 5 + 1;
     if (tool === 'text') return 12 + w * 2;
+    if (tool === 'step') return 8 + w * 2; // bán kính vòng số (nấc 3 → 14px)
     return w;
+  }
+
+  // ─── ▦ Làm mờ vùng nhạy cảm ────────────────────────────────────────────────
+  // Làm mờ bằng ô khảm (mosaic): mỗi ô là màu trung bình của vùng ảnh bên dưới. Ô phải đủ
+  // to để chữ không còn đọc lại được: không nhỏ hơn 12 CSS px (cỡ một dòng chữ giao diện
+  // chỉ còn 1–2 ô), kể cả khi vùng làm mờ rất hẹp.
+
+  /** Cạnh một ô khảm (pixel ảnh) cho vùng w × h; `k` = pixel ảnh trên mỗi CSS px. */
+  function mosaicBlock(w, h, k) {
+    return Math.round(clamp(Math.min(w, h) / 4, 12 * k, 24 * k));
+  }
+
+  /** Số ô ngang / dọc khi chia vùng w × h thành các ô cạnh `block` (ít nhất 1 ô). */
+  function mosaicGrid(w, h, block) {
+    return { cols: Math.max(1, Math.ceil(w / block)), rows: Math.max(1, Math.ceil(h / block)) };
+  }
+
+  // ─── ① Đánh số bước ────────────────────────────────────────────────────────
+
+  /** Số cho vòng kế tiếp: lớn hơn mọi số đang có (hoàn tác bỏ số cuối thì số đó dùng lại). */
+  function nextStep(shapes) {
+    return shapes.reduce((max, s) => (s.type === 'step' && s.n > max ? s.n : max), 0) + 1;
+  }
+
+  /** Màu chữ đọc được trên nền `hex` (#rrggbb): nền sáng → chữ đen, nền tối → chữ trắng. */
+  function inkOn(hex) {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    if (!m) return '#ffffff';
+    const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16));
+    return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? '#111111' : '#ffffff';
+  }
+
+  // ─── 🤖 Đọc chữ bằng AI ────────────────────────────────────────────────────
+
+  /** Data URL gửi cho AI không dài quá ngần này (PNG ≈ 3,5 MB; khớp ocr.rs AI_IMAGE_MAX). */
+  const AI_MAX_CHARS = 4700000;
+
+  /**
+   * Hệ số phóng ảnh gửi cho AI: vùng nhỏ phóng gấp đôi cho chữ rõ, vùng lớn thu lại để
+   * cạnh dài không quá 2000px (mô hình đằng nào cũng tự thu ảnh lớn, gửi to chỉ tốn băng thông).
+   */
+  function aiScale(w, h) {
+    const side = Math.max(w, h);
+    if (side <= 500) return 2;
+    return side <= 2000 ? 1 : 2000 / side;
+  }
+
+  /**
+   * Có mời "Đọc bằng AI" sau khi Windows đọc lỗi `code` không: chỉ khi AI dùng được
+   * (`mode` khác "never") và chỉ với lỗi mà AI gỡ được (chưa cài gói OCR, không thấy chữ,
+   * ngôn ngữ trong ảnh chưa cài gói, Windows báo lỗi).
+   */
+  function aiFallback(code, mode) {
+    return (mode === 'ask' || mode === 'always') && ['noocr', 'notext', 'lang', 'ocr'].includes(code);
   }
 
   /**
@@ -178,6 +233,7 @@
   const api = {
     HANDLES, MIN_SIZE, normRect, cropRect, usable, handlePoints, hitTest, dragRect,
     cursorFor, toolbarPos, arrowHead, snapEnd, WIDTHS, DEFAULT_WIDTH, stepWidth, strokeFor, ocrScale, fileName,
+    mosaicBlock, mosaicGrid, nextStep, inkOn, AI_MAX_CHARS, aiScale, aiFallback,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ShotCore = api;

@@ -30,6 +30,10 @@ pub struct Settings {
     pub chatgpt_signed_in: bool,
     #[serde(default = "default_target")]
     pub translate_target: String,
+    /// Cửa sổ dịch nhanh: đoạn đã là `translate_target` thì dịch sang ngôn ngữ này
+    /// (llm::alt_target).
+    #[serde(default = "default_target_alt")]
+    pub translate_alt: String,
     #[serde(default = "default_contexts")]
     pub contexts: Vec<String>,
     #[serde(default)]
@@ -250,6 +254,10 @@ pub struct Settings {
     /// 🔎 Ngôn ngữ đọc chữ trong ảnh (ocr.rs): mã như "ja", rỗng = tự chọn trong các gói đã cài.
     #[serde(default)]
     pub shot_ocr_lang: String,
+    /// 🤖 Đọc chữ trong ảnh bằng AI (ocr.rs): "ask" (mặc định: Windows đọc trước, không
+    /// được thì mời) | "always" | "never". Ảnh chỉ rời máy khi mục này cho phép.
+    #[serde(default = "default_shot_ocr_ai")]
+    pub shot_ocr_ai: String,
     /// "google" | "duckduckgo" | "bing".
     #[serde(default = "default_search_engine")]
     pub search_engine: String,
@@ -271,6 +279,10 @@ pub struct Settings {
 fn default_monitor_interval() -> u32 {
     crate::monitor::DEFAULT_INTERVAL
 }
+fn default_shot_ocr_ai() -> String {
+    "ask".into()
+}
+
 fn default_shot_hotkey() -> String {
     crate::shot::DEFAULT_HOTKEY.into()
 }
@@ -389,6 +401,9 @@ fn default_gemini_model() -> String {
 fn default_target() -> String {
     "vi".to_string()
 }
+fn default_target_alt() -> String {
+    "en".to_string()
+}
 fn default_true() -> bool {
     true
 }
@@ -407,6 +422,7 @@ impl Default for Settings {
             chatgpt_model: String::new(),
             chatgpt_signed_in: false,
             translate_target: default_target(),
+            translate_alt: default_target_alt(),
             contexts: default_contexts(),
             default_context: String::new(),
             auto_flower: true,
@@ -481,6 +497,7 @@ impl Default for Settings {
             launcher_hotkey: default_launcher_hotkey(),
             shot_hotkey: default_shot_hotkey(),
             shot_ocr_lang: String::new(),
+            shot_ocr_ai: default_shot_ocr_ai(),
             search_engine: default_search_engine(),
             custom_bangs: String::new(),
             widgets_over_desktop: true,

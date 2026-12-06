@@ -2200,7 +2200,7 @@ Tauri, Anna App giữ nguyên (chạy trong trình duyệt, không đổi đư�
   link Drive file / thư mục / link riêng tư, video MP4 H.264 + WebM (loop, pause khi phóng to cửa
   sổ), Explorer khởi động lại khi đang bật video, chuyển qua lại với bể cá full, bản macOS build.
 
-## 20. 📸 Chụp màn hình (Phase 29–30; đợt 1 code 2026-11-26, chưa thử GUI)
+## 20. 📸 Chụp màn hình (Phase 29–30; đợt 1–2 ship ở v0.12.10, đợt 3 ở v0.12.11: mục 20.7)
 
 Người dùng chốt (2026-11-26): thêm công cụ chụp vùng màn hình kiểu "đóng băng màn hình → kéo
 khoanh vùng → vẽ chú thích → chép / lưu" ngay trong app, làm hai đợt. Đợt 1 là lõi chụp + vẽ;
@@ -2339,9 +2339,69 @@ Ba nút mới trên thanh công cụ của lớp phủ: 🌐 dịch chữ trong 
   `shot_ocr_langs`) kèm dòng ghi máy đang cài gói nào và cách thêm ngôn ngữ trong Windows.
 - **Giới hạn đã biết:** đọc được ngôn ngữ nào là do Windows cài gói OCR nào (máy dev chỉ có
   en-US, nên chưa thử được tiếng Nhật); chữ viết tay / chữ cách điệu đọc kém.
-- **Để sau:** đọc chữ bằng chính mô hình AI đang dùng để dịch (đọc được mọi ngôn ngữ, không
-  cần gói OCR, nhưng tốn hạn mức và phải thêm đường gửi ảnh cho cả 3 nhà cung cấp); làm mờ vùng
-  nhạy cảm; đánh số bước; lưu nhanh không hỏi; khoanh vắt qua nhiều màn hình.
+- **Để sau:** ✅ (2026-12-05, mục 20.7) đọc chữ bằng mô hình AI, làm mờ vùng nhạy cảm, đánh
+  số bước. Còn: lưu nhanh không hỏi; khoanh vắt qua nhiều màn hình.
+
+### 20.7 Đợt 3 (code 2026-12-05, ship ở v0.12.11; người dùng đã thử một phần GUI)
+
+**🤖 Đọc chữ bằng AI** (gỡ giới hạn "chỉ đọc được ngôn ngữ Windows đã cài gói OCR"):
+
+- Cài đặt `shot_ocr_ai`: `ask` (mặc định) | `always` | `never`. `ocr::ai_mode(setting, has_key)`
+  trả `never` khi chưa có key / chưa đăng nhập. Lớp phủ hỏi `shot_ai_mode` lúc mở.
+- `ask`: Windows đọc trước; lỗi `noocr` / `notext` / `ocr` thì dòng báo lỗi có thêm nút
+  "🤖 Đọc bằng AI" (`ShotCore.aiFallback`). **Ảnh chỉ rời máy sau cú bấm đó** (hoặc khi đã
+  chọn `always`). `shot_ocr(engine = "ai")` kiểm lại Cài đặt phía Rust, trang không tự quyết.
+- Đường gửi ảnh: `llm::complete_image` → Anthropic (khối `image` base64), Gemini
+  (`inlineData`), ChatGPT (`codex::turn_input`: `{ type: "image", url: data URL }`, dạng lấy
+  từ `codex app-server generate-json-schema` 0.163; ảnh không ghi ra đĩa, tool `view_image`
+  vẫn tắt). Lời nhắc `ocr::AI_SYSTEM`: chép nguyên văn, không dịch; không có chữ thì trả
+  `[NO_TEXT]` → `clean_ai_text` → `notext`.
+- Ảnh gửi đi: `ShotCore.aiScale` (vùng nhỏ ×2, cạnh dài tối đa 2000 px), thu nhỏ dần tới khi
+  PNG ≤ ~3,5 MB (`AI_MAX_CHARS` / `ocr::AI_IMAGE_MAX`, theo trần 5 MB mỗi ảnh của Anthropic);
+  không vừa thì `big`.
+- Lỗi của nhà cung cấp về dạng `ai:<lý do>`, lớp phủ hiện nguyên lý do (`shot.err.ai`).
+- AI đọc mất vài giây: `shot::still_open(run)` (`CLOSED_RUN`) bỏ kết quả nếu người dùng đã
+  bấm Esc hoặc chụp lần khác, không chép đè clipboard / bật cửa sổ dịch.
+- **Windows OCR sai ngôn ngữ không báo lỗi mà trả chữ rác** (thấy thật 2026-12-05: ảnh chữ
+  Nhật, máy chỉ có gói en-US → cửa sổ dịch nhận một mớ ký tự Latin), nên nút mời ở trên không
+  đủ. Thêm hai đường: (1) nút **🤖 trên thanh công cụ** của lớp phủ (chỉ hiện ở `ask`): bấm
+  là đọc bằng AI rồi mở cửa sổ dịch (bản đầu là công tắc bật / tắt cho 🌐 / 📄, người dùng bấm
+  không thấy gì xảy ra nên đổi thành nút hành động); (2) nút **🤖 trong cửa sổ dịch
+  nhanh**: `shot_ocr` giữ ảnh Windows vừa đọc trong RAM (`shot::keep_reread`, gắn với `seq`
+  của đoạn OCR, bỏ khi chụp lần mới / đã đọc lại / sau 10 phút), `get_selection` trả cờ
+  `reread`, bấm thì `shot_reread_ai` gửi ảnh đó cho AI, `selection::replace_ocr_text` thay
+  chữ rồi trang dịch lại. Chép chữ đọc bằng AI: bấm 🤖 rồi 👁 → 📋 ở cửa sổ dịch, hoặc chọn `always` để 📄 dùng AI.
+- **Chặn chữ rác ngay ở lớp phủ (yêu cầu người dùng 2026-12-05):** `ocr::ink_coverage` đo tỉ
+  lệ "mực" (pixel lệch nền > 60 mức sáng) nằm trong các ô chữ Windows trả về
+  (`OcrWord::BoundingRect`, nới 2 px). Đo thật với gói en-US: chữ Anh 0,999, chữ Việt 0,983,
+  chữ Nhật lẫn Latin 0,46–0,48. Dưới `COVERAGE_MIN` = 0,75 thì `shot_ocr` trả mã `lang`: lớp
+  phủ ở lại, hiện hướng dẫn cài ngôn ngữ kèm tên các gói đang có và ba nút: mở
+  `ms-settings:regionlanguage` (`shot_open_lang_settings`), "Đọc bằng AI" (nếu dùng được),
+  "Vẫn dùng chữ Windows đọc được" (`force`). Nút cuối là lối thoát khi phép đo đoán sai:
+  vùng chụp nhiều biểu tượng / hình vẽ / viền khung cũng là "mực ngoài ô chữ". Nút 🤖 trong
+  cửa sổ dịch vẫn giữ cho ca dùng `force`.
+- **Chưa chạy thật** với nhà cung cấp nào. Test thật cho ChatGPT: `codex_live_image`
+  (`--ignored`, tốn hạn mức). Anthropic / Gemini chỉ có test dạng thân yêu cầu.
+
+**▦ Làm mờ vùng nhạy cảm:** công cụ `blur`, kéo một hình chữ nhật. Vẽ bằng ô khảm lấy từ
+**ảnh gốc** (`paintBlur`: thu vùng về lưới `mosaicGrid` rồi phóng lại không làm mịn); cạnh ô
+`mosaicBlock` = 12–24 CSS px để chữ không đọc lại được. Vùng mờ có trong ảnh chép / lưu /
+ghim **và cả ảnh đưa cho bộ đọc chữ** (`render(plain)` vẫn vẽ các nét `blur`), nên che rồi
+thì AI cũng không thấy.
+
+**① Đánh số bước:** công cụ `step`, mỗi cú bấm đặt một vòng số (`nextStep`), màu đang chọn,
+số tự tương phản (`inkOn`), lăn chuột đổi cỡ, hoàn tác trả lại số.
+
+**Thử bằng tay:** vùng chữ Nhật khi máy chỉ có gói en-US: (a) bấm 🤖 → cửa sổ dịch mở
+đúng chữ Nhật; (b) bấm 🌐 → lớp phủ ở lại, hiện hướng dẫn cài ngôn ngữ + 3 nút (mở cài đặt Windows / AI /
+vẫn dùng); "vẫn dùng" → cửa sổ dịch mở với chữ rác → 🤖 ở đó đọc lại đúng; (b2) vùng chữ Anh
+/ Việt thường, và vùng chữ Anh có lẫn biểu tượng: KHÔNG được báo `lang`; (c) vùng không có chữ → báo lỗi kèm nút AI; cả 3 nhà cung cấp; `always` đọc thẳng; `never` / chưa có key không hiện
+nút; Esc lúc AI đang đọc → không có gì bật lên sau đó; vùng 4K cả màn hình; làm mờ một ô mật
+khẩu rồi 📋 / 💾 / 📌 / 🌐 (chữ trong vùng mờ không được đọc ra); màn 150%; số bước 1 → 12,
+đổi màu trắng / vàng (số đen), Ctrl+Z.
+
+**Còn để sau:** lưu nhanh không hỏi; khoanh vắt qua nhiều màn hình; kéo từ vòng số ra một
+mũi tên.
 
 ### 20.6 Rủi ro & kiểm thử bằng tay
 

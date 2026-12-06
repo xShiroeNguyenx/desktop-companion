@@ -6,6 +6,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.11] - 2026-12-06
+
+### Added
+- **🤖 Read the text in a screenshot with AI (Windows).** 🌐 and 📄 read with Windows'
+  built-in OCR by default, which only knows the languages Windows has an OCR pack for and
+  returns garbled text for the others. Three ways to use the AI provider you already translate
+  with (Anthropic, Gemini or a signed-in ChatGPT account) instead, which reads any language:
+  press the new **🤖** button in the screenshot toolbar to read with AI and translate; press
+  *🤖 Read with AI* in the message shown when Windows finds no text; or, when the
+  quick-translate window shows garbled text, press its **🤖** button to read the same captured
+  area again and translate the new text. The selected area is sent to the provider only when
+  you do one of these. Settings → *📸 Screenshot* → *Read text with AI* switches between
+  *Only when I choose* (default), *Always use AI* and *Never*. It uses your quota or tokens, and
+  needs a key or a signed-in account. Pressing Esc while the AI is still reading drops the result.
+- **🌐 / 📄 no longer hand you garbled text when the language isn't installed (Windows).** When
+  the selected area has text that Windows' OCR mostly could not read (for example Japanese on
+  a computer with only the English OCR pack), the screenshot overlay now stays open and says
+  so, lists the languages Windows can read, explains how to add one, and offers *Open Windows
+  language settings*, *Read with AI* (when available) and *Use what Windows read anyway*,
+  instead of opening the translation window with nonsense.
+- **Quick translation of text that is already in your target language.** Translating a
+  Vietnamese passage into Vietnamese used to give the same passage back. The quick-translate
+  window (flower, text in screenshots) now has the AI notice this in the same call and translate
+  into a second language instead, with a line saying so. Pick that language in Settings →
+  *🌐 Translation* → *If the text is already in that language, translate into* (English by
+  default). The full translation panel, where you choose the target yourself, is unchanged.
+- **▦ Blur a sensitive area in a screenshot.** A new tool covers the dragged area with coarse
+  mosaic blocks, for passwords, addresses or faces. A blurred area stays blurred in the copied,
+  saved and pinned image, and also in the picture given to text reading, including *Read with AI*.
+- **① Step numbers in a screenshot.** A new tool drops a numbered circle (1, 2, 3…) with each
+  click, in the current colour; the mouse wheel changes its size, and undo gives the number back.
+
 ## [0.12.10] - 2026-11-26
 
 ### Added

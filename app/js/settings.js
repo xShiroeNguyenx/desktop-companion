@@ -873,6 +873,7 @@
       sel.value = gm;
       fillChatgptModels([], s.chatgpt_model || '');
       $('target').value = s.translate_target || 'vi';
+      $('targetAlt').value = ['vi', 'en', 'ja'].includes(s.translate_alt) ? s.translate_alt : 'en';
       contexts = Array.isArray(s.contexts) ? s.contexts.slice() : [];
       renderContexts();
       $('defaultContext').value = s.default_context || '';
@@ -937,6 +938,7 @@
       $('launcherHotkey').value = s.launcher_hotkey ?? 'Ctrl+Alt+Space';
       $('shotHotkey').value = s.shot_hotkey ?? 'Ctrl+Alt+X';
       loadOcrLangs(s.shot_ocr_lang || '');
+      $('shotOcrAi').value = ['always', 'never'].includes(s.shot_ocr_ai) ? s.shot_ocr_ai : 'ask';
       $('searchEngine').value = s.search_engine || 'google';
       $('customBangs').value = s.custom_bangs || '';
       fillWarn('cpuWarn', s.cpu_warn_pct ?? 90);
@@ -1065,6 +1067,7 @@
       gemini_model: $('geminiModel').value,
       chatgpt_model: $('chatgptModel').value,
       translate_target: $('target').value,
+      translate_alt: $('targetAlt').value,
       contexts: contexts,
       default_context: $('defaultContext').value,
       auto_flower: $('autoFlower').checked,
@@ -1100,6 +1103,7 @@
       launcher_hotkey: $('launcherHotkey').value.trim(),
       shot_hotkey: $('shotHotkey').value.trim(),
       shot_ocr_lang: $('shotOcrLang').value,
+      shot_ocr_ai: $('shotOcrAi').value,
       search_engine: $('searchEngine').value,
       custom_bangs: $('customBangs').value,
       cpu_warn_pct: Number($('cpuWarn').value) || 90,
