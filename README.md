@@ -77,8 +77,10 @@
   🗒️ save as note · 🗂️ full panel. **Ctrl+C** (while the flower is up) still copies the selected text.
   Text that is already in your target language is translated into a second language you pick
   (Settings → *🌐 Translation*, English by default) instead of coming back unchanged.
-  In terminals it copies with Ctrl+Shift+C so a running command is not interrupted; if some app
-  misbehaves when you select text, set how to copy there in Settings → *⚙️ System* → *Copy method per app*.
+  In Windows Terminal and PowerShell / cmd windows it reads the selection without pressing any
+  key, so the highlight stays and you copy it as usual; in other terminals it copies with
+  Ctrl+Shift+C so a running command is not interrupted. If some app misbehaves when you select
+  text, set how to copy there in Settings → *⚙️ System* → *Copy method per app*.
   Wrote your message in the wrong language? Select what you typed, translate it, then press
   🔁 **Replace** to put the translation over the selected text instead of copying it (Windows).
 - **📸 Screenshot (Windows)** — press **Ctrl+Alt+X** (or tray → *📸 Take a screenshot*, or the

@@ -12,6 +12,9 @@
 // we emit "selection-captured" { text, x, y, source } to the app and log it.
 // The copy keys depend on the foreground app (copy_plan): terminals get
 // Ctrl+Shift+C or nothing, since Ctrl+C there interrupts the running command.
+// Windows Terminal and console windows get no key at all: their selection is
+// read through UI Automation (term_select.rs), because a copy key makes them
+// drop the highlight while we then restore the old clipboard.
 
 use std::sync::{
     atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
@@ -185,9 +188,9 @@ pub fn replace_ocr_text(seq: u64, text: String) -> bool {
 /// Cửa sổ nhận lệnh dán đè, None = lần bắt này không thay được. Chỉ app chép bằng
 /// Ctrl+C thường: trong terminal "dán" là gõ chữ vào shell (có xuống dòng là chạy lệnh),
 /// không đè lên vùng tô khối. Bôi đen trong chính cửa sổ của app này cũng bỏ qua.
-fn replace_hwnd(keys: CopyKeys, foreground: Option<(isize, bool)>) -> Option<isize> {
-    match (keys, foreground) {
-        (CopyKeys::Ctrl, Some((hwnd, false))) if hwnd != 0 => Some(hwnd),
+fn replace_hwnd(plan: Plan, foreground: Option<(isize, bool)>) -> Option<isize> {
+    match (plan, foreground) {
+        (Plan::Keys(CopyKeys::Ctrl), Some((hwnd, false))) if hwnd != 0 => Some(hwnd),
         _ => None,
     }
 }
@@ -349,11 +352,18 @@ pub fn request_capture_at_cursor() {
 }
 
 fn worker(rx: mpsc::Receiver<CaptureReq>) {
+    #[cfg(target_os = "windows")]
+    // SAFETY: khởi tạo COM cho luồng này (UI Automation của term_select cần), một lần,
+    // trước mọi lệnh gọi COM.
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+    }
     while let Ok(req) = rx.recv() {
-        // Phím chép giả tuỳ app đang focus (copy_plan): trong terminal Ctrl+C là ngắt
+        // Cách lấy chữ tuỳ app đang focus (copy_plan): trong terminal Ctrl+C là ngắt
         // lệnh, trong công cụ chụp màn hình là huỷ vùng đang khoanh.
         let exe = foreground_exe();
         let foreground = foreground_window();
+        let class = foreground.and_then(|(hwnd, _)| window_class(hwnd));
         if let (Some(name), Ok(mut last)) = (&exe, LAST_APP.lock()) {
             *last = Some(name.clone());
         }
@@ -361,7 +371,7 @@ fn worker(rx: mpsc::Receiver<CaptureReq>) {
             (Some(_), Some(app)) => parse_app_rules(&crate::store::load_settings(app).flower_apps).unwrap_or_default(),
             _ => Vec::new(),
         };
-        let Some(keys) = copy_plan(req.source, exe.as_deref(), &rules) else {
+        let Some(plan) = copy_plan(req.source, exe.as_deref(), class.as_deref(), &rules) else {
             log_sel(&format!(
                 "[selection] skip {}: no safe copy key in {:?}",
                 req.source.as_str(),
@@ -382,11 +392,16 @@ fn worker(rx: mpsc::Receiver<CaptureReq>) {
         // propagating in the source app) — also covers the unregister latency.
         std::thread::sleep(Duration::from_millis(40));
 
-        log_sel(&format!("[selection] worker got request ({keys:?}), reading clipboard..."));
-        let text = capture_selection_text(keys);
+        log_sel(&format!("[selection] worker got request ({plan:?}), reading selection..."));
+        let text = match plan {
+            Plan::Keys(keys) => capture_selection_text(keys),
+            // Không gửi phím, không đụng clipboard: vùng tô trong terminal vẫn còn để
+            // người dùng tự chép (và Ctrl+C lúc bông hoa đang hiện chép đúng đoạn này).
+            Plan::Uia => foreground.and_then(|(hwnd, _)| crate::term_select::selected_text(hwnd)),
+        };
         match &text {
             None => {
-                log_sel("[selection] capture -> None (clipboard unchanged/empty)");
+                log_sel("[selection] capture -> None (clipboard unchanged/empty, or no terminal selection)");
                 continue;
             }
             Some(t) if t.trim().is_empty() => {
@@ -408,7 +423,7 @@ fn worker(rx: mpsc::Receiver<CaptureReq>) {
         let seq = CAPTURE_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
         // Không thay được (terminal, cửa sổ của chính app) thì giữ đích cũ: cửa sổ dịch
         // đang mở vẫn thay đúng đoạn của nó, còn lần bắt mới thì không khớp seq.
-        if let (Some(hwnd), Ok(mut guard)) = (replace_hwnd(keys, foreground), REPLACE_TARGET.lock()) {
+        if let (Some(hwnd), Ok(mut guard)) = (replace_hwnd(plan, foreground), REPLACE_TARGET.lock()) {
             *guard = Some(ReplaceTarget { seq, hwnd });
         }
         let payload = SelectionPayload {
@@ -612,6 +627,17 @@ enum CopyKeys {
     CtrlShift,
 }
 
+/// Cách lấy đoạn đang tô khối ở app đang focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Plan {
+    /// Gửi tổ hợp phím chép, đọc clipboard, rồi trả clipboard cũ.
+    Keys(CopyKeys),
+    /// Windows Terminal, cửa sổ console: đọc vùng chọn qua UI Automation, không gửi phím
+    /// nào (term_select.rs). Phím chép làm chúng bỏ vùng tô khối, Ctrl+C lúc không có vùng
+    /// tô là ngắt lệnh.
+    Uia,
+}
+
 // Executable names of screenshot / region-select tools whose drag gesture must
 // NOT be treated as a text selection (our simulated Ctrl+C would cancel their
 // region capture). Only the drag is skipped: the capture hotkey still works.
@@ -636,7 +662,7 @@ const SCREENSHOT_TOOLS: &[&str] = &[
 // xuống shell. So khớp đầu tên exe, không phân biệt hoa thường.
 const SHIFT_COPY_TERMINALS: &[&str] = &[
     "infracompanion",   // Infra Companion: xterm.js, phím chép mặc định Ctrl+Shift+C
-    "windowsterminal",
+    "windowsterminal",  // thường đã được nhận theo lớp cửa sổ (Plan::Uia) trước khi tới đây
     "wezterm",          // wezterm-gui.exe
     "alacritty",
     "tabby",
@@ -709,27 +735,35 @@ pub fn parse_app_rules(text: &str) -> Result<Vec<AppRule>, String> {
     Ok(out)
 }
 
-/// Phím chép nên gửi vào app `exe` (tên file exe đang focus, None khi không đọc được);
-/// None = không gửi phím nào, bỏ qua lần bắt này. `rules` (người dùng thêm) xét trước.
-fn copy_plan(source: Source, exe: Option<&str>, rules: &[AppRule]) -> Option<CopyKeys> {
-    let Some(exe) = exe else {
-        return Some(CopyKeys::Ctrl);
-    };
-    let name = exe.to_lowercase();
-    let stem = name.strip_suffix(".exe").unwrap_or(&name);
-    if let Some(rule) = rules.iter().find(|r| stem.starts_with(r.stem.as_str())) {
-        return rule.plan;
+/// Cách lấy chữ ở app `exe` (tên file exe đang focus, None khi không đọc được) có cửa sổ
+/// đang focus thuộc lớp `class`; None = không lấy, bỏ qua lần bắt này. `rules` (người
+/// dùng thêm) xét trước, rồi tới lớp cửa sổ terminal, rồi các danh sách theo tên exe.
+fn copy_plan(source: Source, exe: Option<&str>, class: Option<&str>, rules: &[AppRule]) -> Option<Plan> {
+    let stem = exe.map(|e| {
+        let name = e.to_lowercase();
+        name.strip_suffix(".exe").map(str::to_string).unwrap_or(name)
+    });
+    if let Some(stem) = &stem {
+        if let Some(rule) = rules.iter().find(|r| stem.starts_with(r.stem.as_str())) {
+            return rule.plan.map(Plan::Keys);
+        }
     }
+    if class.is_some_and(crate::term_select::is_uia_terminal_class) {
+        return Some(Plan::Uia);
+    }
+    let Some(stem) = stem else {
+        return Some(Plan::Keys(CopyKeys::Ctrl));
+    };
     if NO_COPY_KEY_TERMINALS.iter().any(|t| stem.starts_with(t)) {
         return None;
     }
     if SHIFT_COPY_TERMINALS.iter().any(|t| stem.starts_with(t)) {
-        return Some(CopyKeys::CtrlShift);
+        return Some(Plan::Keys(CopyKeys::CtrlShift));
     }
     if matches!(source, Source::Drag) && SCREENSHOT_TOOLS.iter().any(|b| stem.contains(b)) {
         return None;
     }
-    Some(CopyKeys::Ctrl)
+    Some(Plan::Keys(CopyKeys::Ctrl))
 }
 
 /// Tên exe của app đang focus. Chỉ Windows mới cần: macOS chép bằng Cmd+C ở mọi app.
@@ -761,6 +795,23 @@ fn foreground_window() -> Option<(isize, bool)> {
     }
     #[cfg(not(target_os = "windows"))]
     {
+        None
+    }
+}
+
+/// Tên lớp của cửa sổ `hwnd` (vd "ConsoleWindowClass"). Chỉ Windows.
+fn window_class(hwnd: isize) -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetClassNameW;
+        let mut buf = [0u16; 256];
+        // SAFETY: chỉ đọc tên lớp vào bộ đệm cục bộ, độ dài đúng bằng bộ đệm.
+        let n = unsafe { GetClassNameW(hwnd as windows_sys::Win32::Foundation::HWND, buf.as_mut_ptr(), buf.len() as i32) };
+        (n > 0).then(|| String::from_utf16_lossy(&buf[..n as usize]))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = hwnd;
         None
     }
 }
@@ -929,13 +980,20 @@ fn mac_poll_thread() {
 mod tests {
     use super::*;
 
+    const CTRL: Option<Plan> = Some(Plan::Keys(CopyKeys::Ctrl));
+    const SHIFT: Option<Plan> = Some(Plan::Keys(CopyKeys::CtrlShift));
+    const UIA: Option<Plan> = Some(Plan::Uia);
+    const CONSOLE: Option<&str> = Some("ConsoleWindowClass");
+    const WT: Option<&str> = Some("CASCADIA_HOSTING_WINDOW_CLASS");
+    const CHROMIUM: Option<&str> = Some("Chrome_WidgetWin_1");
+
     #[test]
     fn ordinary_apps_get_ctrl_c() {
-        assert_eq!(copy_plan(Source::Drag, Some("chrome.exe"), &[]), Some(CopyKeys::Ctrl));
-        assert_eq!(copy_plan(Source::Drag, Some("Code.exe"), &[]), Some(CopyKeys::Ctrl));
-        assert_eq!(copy_plan(Source::Hotkey, Some("WINWORD.EXE"), &[]), Some(CopyKeys::Ctrl));
+        assert_eq!(copy_plan(Source::Drag, Some("chrome.exe"), CHROMIUM, &[]), CTRL);
+        assert_eq!(copy_plan(Source::Drag, Some("Code.exe"), CHROMIUM, &[]), CTRL);
+        assert_eq!(copy_plan(Source::Hotkey, Some("WINWORD.EXE"), None, &[]), CTRL);
         // Không đọc được app đang focus (và trên macOS): giữ phím chép thường.
-        assert_eq!(copy_plan(Source::Drag, None, &[]), Some(CopyKeys::Ctrl));
+        assert_eq!(copy_plan(Source::Drag, None, None, &[]), CTRL);
     }
 
     #[test]
@@ -947,9 +1005,27 @@ mod tests {
             "alacritty.exe",
             "Tabby.exe",
         ] {
-            assert_eq!(copy_plan(Source::Drag, Some(exe), &[]), Some(CopyKeys::CtrlShift), "{exe}");
-            assert_eq!(copy_plan(Source::Hotkey, Some(exe), &[]), Some(CopyKeys::CtrlShift), "{exe}");
+            assert_eq!(copy_plan(Source::Drag, Some(exe), None, &[]), SHIFT, "{exe}");
+            assert_eq!(copy_plan(Source::Hotkey, Some(exe), None, &[]), SHIFT, "{exe}");
         }
+    }
+
+    #[test]
+    fn windows_terminal_and_console_windows_are_read_without_any_key() {
+        // Cửa sổ console báo tên exe là chương trình chạy trong nó: nhận theo lớp cửa sổ.
+        for exe in ["powershell.exe", "pwsh.exe", "cmd.exe", "python.exe", "wsl.exe"] {
+            assert_eq!(copy_plan(Source::Drag, Some(exe), CONSOLE, &[]), UIA, "{exe}");
+            assert_eq!(copy_plan(Source::Hotkey, Some(exe), CONSOLE, &[]), UIA, "{exe}");
+        }
+        assert_eq!(copy_plan(Source::Drag, Some("WindowsTerminal.exe"), WT, &[]), UIA);
+        assert_eq!(copy_plan(Source::Hotkey, Some("WindowsTerminal.exe"), WT, &[]), UIA);
+        // Không đọc được tên exe vẫn nhận theo lớp cửa sổ.
+        assert_eq!(copy_plan(Source::Drag, None, CONSOLE, &[]), UIA);
+        // Luật người dùng vẫn thắng (muốn gửi phím như trước thì ghi "WindowsTerminal shift").
+        let rules = parse_app_rules("WindowsTerminal shift\npowershell skip").unwrap();
+        assert_eq!(copy_plan(Source::Drag, Some("WindowsTerminal.exe"), WT, &rules), SHIFT);
+        assert_eq!(copy_plan(Source::Drag, Some("powershell.exe"), CONSOLE, &rules), None);
+        assert_eq!(copy_plan(Source::Drag, Some("cmd.exe"), CONSOLE, &rules), UIA);
     }
 
     #[test]
@@ -962,16 +1038,16 @@ mod tests {
             "Xshell.exe",
             "SecureCRT.exe",
         ] {
-            assert_eq!(copy_plan(Source::Drag, Some(exe), &[]), None, "{exe}");
-            assert_eq!(copy_plan(Source::Hotkey, Some(exe), &[]), None, "{exe}");
+            assert_eq!(copy_plan(Source::Drag, Some(exe), None, &[]), None, "{exe}");
+            assert_eq!(copy_plan(Source::Hotkey, Some(exe), None, &[]), None, "{exe}");
         }
     }
 
     #[test]
     fn screenshot_tools_skip_the_drag_but_not_the_hotkey() {
         for exe in ["Lightshot.exe", "ShareX.exe", "SnippingTool.exe", "ScreenClippingHost.exe"] {
-            assert_eq!(copy_plan(Source::Drag, Some(exe), &[]), None, "{exe}");
-            assert_eq!(copy_plan(Source::Hotkey, Some(exe), &[]), Some(CopyKeys::Ctrl), "{exe}");
+            assert_eq!(copy_plan(Source::Drag, Some(exe), None, &[]), None, "{exe}");
+            assert_eq!(copy_plan(Source::Hotkey, Some(exe), None, &[]), CTRL, "{exe}");
         }
     }
 
@@ -987,26 +1063,29 @@ mod tests {
         .unwrap();
         assert_eq!(rules.len(), 3);
         // App lạ: người dùng tự chọn cách chép.
-        assert_eq!(copy_plan(Source::Drag, Some("myterm.exe"), &rules), Some(CopyKeys::CtrlShift));
-        assert_eq!(copy_plan(Source::Hotkey, Some("MYTERM.EXE"), &rules), Some(CopyKeys::CtrlShift));
+        assert_eq!(copy_plan(Source::Drag, Some("myterm.exe"), None, &rules), SHIFT);
+        assert_eq!(copy_plan(Source::Hotkey, Some("MYTERM.EXE"), None, &rules), SHIFT);
         // Tên có dấu cách, khớp đầu tên như danh sách có sẵn.
-        assert_eq!(copy_plan(Source::Drag, Some("Game Client 2.exe"), &rules), None);
-        // Bỏ một app khỏi danh sách có sẵn: Ctrl+C như app thường.
-        assert_eq!(copy_plan(Source::Drag, Some("WindowsTerminal.exe"), &rules), Some(CopyKeys::Ctrl));
+        assert_eq!(copy_plan(Source::Drag, Some("Game Client 2.exe"), None, &rules), None);
+        // Bỏ một app khỏi danh sách có sẵn: Ctrl+C như app thường, kể cả cửa sổ terminal.
+        assert_eq!(copy_plan(Source::Drag, Some("WindowsTerminal.exe"), None, &rules), CTRL);
+        assert_eq!(copy_plan(Source::Drag, Some("WindowsTerminal.exe"), WT, &rules), CTRL);
         // App không có luật vẫn theo danh sách có sẵn.
-        assert_eq!(copy_plan(Source::Drag, Some("putty.exe"), &rules), None);
-        assert_eq!(copy_plan(Source::Drag, Some("chrome.exe"), &rules), Some(CopyKeys::Ctrl));
+        assert_eq!(copy_plan(Source::Drag, Some("putty.exe"), None, &rules), None);
+        assert_eq!(copy_plan(Source::Drag, Some("chrome.exe"), CHROMIUM, &rules), CTRL);
     }
 
     #[test]
     fn only_ordinary_apps_outside_this_one_can_be_pasted_over() {
-        assert_eq!(replace_hwnd(CopyKeys::Ctrl, Some((42, false))), Some(42));
+        let ctrl = Plan::Keys(CopyKeys::Ctrl);
+        assert_eq!(replace_hwnd(ctrl, Some((42, false))), Some(42));
         // Terminal: dán là gõ vào shell, không đè vùng tô khối.
-        assert_eq!(replace_hwnd(CopyKeys::CtrlShift, Some((42, false))), None);
+        assert_eq!(replace_hwnd(Plan::Keys(CopyKeys::CtrlShift), Some((42, false))), None);
+        assert_eq!(replace_hwnd(Plan::Uia, Some((42, false))), None);
         // Bôi đen trong cửa sổ của chính app, hoặc không biết cửa sổ nào (macOS).
-        assert_eq!(replace_hwnd(CopyKeys::Ctrl, Some((42, true))), None);
-        assert_eq!(replace_hwnd(CopyKeys::Ctrl, Some((0, false))), None);
-        assert_eq!(replace_hwnd(CopyKeys::Ctrl, None), None);
+        assert_eq!(replace_hwnd(ctrl, Some((42, true))), None);
+        assert_eq!(replace_hwnd(ctrl, Some((0, false))), None);
+        assert_eq!(replace_hwnd(ctrl, None), None);
     }
 
     #[test]

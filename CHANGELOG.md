@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.12] - 2026-12-18
+
+### Fixed
+- **Selecting text in Windows Terminal or a PowerShell / cmd window no longer loses it (Windows).**
+  The flower used to press the terminal's copy key to read the selection and then put your old
+  clipboard back. These terminals drop the highlight as soon as they copy, so the text was
+  neither highlighted nor on the clipboard, and there was no way left to copy it. The flower now
+  reads the selection the way a screen reader does, without pressing any key: the highlight
+  stays, your clipboard is untouched, and Ctrl+C (or Ctrl+Shift+C) copies it as usual. This
+  also stops the flower from sending Ctrl+C to PowerShell and cmd windows (they were not
+  recognised as terminals), which could interrupt a running command when you dragged the
+  scrollbar or the window.
+
 ## [0.12.11] - 2026-12-06
 
 ### Added
@@ -1317,6 +1330,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   providers, and a customizable capture hotkey.
 - Landing page published to GitHub Pages.
 
+[0.12.12]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.12
+[0.12.11]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.11
+[0.12.10]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.10
+[0.12.9]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.9
 [0.12.8]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.8
 [0.12.7]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.7
 [0.12.6]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.6

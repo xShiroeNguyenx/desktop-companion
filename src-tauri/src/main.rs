@@ -61,6 +61,7 @@ mod store;
 mod sysmon_pin;
 mod top_procs;
 mod taskref;
+mod term_select;
 mod tour;
 mod tray_text;
 mod tts;

@@ -78,8 +78,10 @@ duyệt, Word…).
   🗂️ mở bảng đầy đủ. Đoạn đã là ngôn ngữ dịch mặc định thì được dịch sang ngôn ngữ thứ hai bạn
   chọn (Cài đặt → *🌐 Dịch thuật*, mặc định tiếng Anh) thay vì trả lại y nguyên.
   Vẫn có thể nhấn **Ctrl+C** (khi bông hoa đang hiện) để sao chép đoạn vừa chọn.
-  Trong terminal, bông hoa chép bằng Ctrl+Shift+C để không ngắt lệnh đang chạy; app nào bôi đen
-  xong bị trục trặc thì chỉnh cách chép ở Cài đặt → *⚙️ Hệ thống* → *Cách chép theo từng app*.
+  Trong Windows Terminal và cửa sổ PowerShell / cmd, bông hoa đọc đoạn đang tô mà không gửi phím
+  nào, nên vùng tô vẫn còn để bạn tự chép như thường; các terminal khác thì chép bằng
+  Ctrl+Shift+C để không ngắt lệnh đang chạy. App nào bôi đen xong bị trục trặc thì chỉnh cách
+  chép ở Cài đặt → *⚙️ Hệ thống* → *Cách chép theo từng app*.
   Gõ câu trả lời bằng tiếng Việt trong khung chat, bôi đen, dịch, rồi bấm 🔁 **Thay**: bản dịch
   đè luôn lên đoạn đang bôi đen, khỏi phải chép rồi dán (Windows).
 - **📸 Chụp màn hình (Windows)** — bấm **Ctrl+Alt+X** (hoặc khay → *📸 Chụp màn hình*, hoặc menu
