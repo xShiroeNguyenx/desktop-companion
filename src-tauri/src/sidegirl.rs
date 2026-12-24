@@ -49,6 +49,15 @@ pub struct Set {
     pub girls: &'static [Girl],
 }
 
+/// Bảng Cài đặt có menu nhóm sát mép trái: nhân vật tựa lưng SAU mép khung (tay và tóc
+/// khuất vào trong), phần quá mép bị cắt hẳn (`tucked`) nên đứng sát mà không che chữ.
+const SETTINGS_EDGE: f64 = 0.65;
+
+/// Phần quá mép bảng `host` bị cắt hẳn (true) hay chỉ làm mờ (false).
+fn tucked(host: &str) -> bool {
+    host == "settings"
+}
+
 /// SETS[0] là bộ mặc định (Bunny Lounge); bộ khác thiếu ảnh cho bảng nào thì
 /// bảng đó dùng ảnh của SETS[0]. Đo từ ảnh gốc 1024×1536 (app/media/side/).
 pub const SETS: &[Set] = &[
@@ -57,7 +66,7 @@ Set {
     id: "bunny",
     girls: &[
         // Chỉnh theo ảnh chụp của người dùng: mép bảng cắt qua cạnh phải thân người.
-        Girl { host: "settings", img: "media/side/settings-girl.png", edge_frac: 0.60, hand_right: true },
+        Girl { host: "settings", img: "media/side/settings-girl.png", edge_frac: SETTINGS_EDGE, hand_right: true },
         Girl { host: "tasks", img: "media/side/tasks-girl.png", edge_frac: 0.60, hand_right: false },
         Girl { host: "popup", img: "media/side/settings-girl.png", edge_frac: 0.60, hand_right: true },
         Girl { host: "weather", img: "media/side/tasks-girl.png", edge_frac: 0.60, hand_right: false },
@@ -70,7 +79,7 @@ Set {
     id: "neko",
     girls: &[
         // Cô gothic tím ở bảng Cài đặt: cũng là ảnh đại diện của bộ trong Bộ sưu tập.
-        Girl { host: "settings", img: "media/side/arcade-girl.png", edge_frac: 0.6, hand_right: true },
+        Girl { host: "settings", img: "media/side/arcade-girl.png", edge_frac: SETTINGS_EDGE, hand_right: true },
         Girl { host: "tasks", img: "media/side/neko/punk.webp", edge_frac: 0.6, hand_right: true },
         Girl { host: "popup", img: "media/side/arcade-girl.png", edge_frac: 0.6, hand_right: true },
         Girl { host: "weather", img: "media/side/neko/punk.webp", edge_frac: 0.6, hand_right: true },
@@ -84,7 +93,7 @@ Set {
     id: "fox",
     girls: &[
         // Cô miko ở bảng Cài đặt: cũng là ảnh đại diện của bộ.
-        Girl { host: "settings", img: "media/side/fox/miko.webp", edge_frac: 0.6, hand_right: false },
+        Girl { host: "settings", img: "media/side/fox/miko.webp", edge_frac: SETTINGS_EDGE, hand_right: false },
         Girl { host: "tasks", img: "media/side/weather-girl.png", edge_frac: 0.6, hand_right: true },
         Girl { host: "popup", img: "media/side/fox/miko.webp", edge_frac: 0.6, hand_right: false },
         Girl { host: "weather", img: "media/side/weather-girl.png", edge_frac: 0.6, hand_right: true },
@@ -98,7 +107,7 @@ Set {
 Set {
     id: "snow",
     girls: &[
-        Girl { host: "settings", img: "media/side/snow/ice.webp", edge_frac: 0.6, hand_right: true },
+        Girl { host: "settings", img: "media/side/snow/ice.webp", edge_frac: SETTINGS_EDGE, hand_right: true },
         Girl { host: "tasks", img: "media/side/snow/bunny.webp", edge_frac: 0.6, hand_right: true },
         Girl { host: "popup", img: "media/side/snow/fox.webp", edge_frac: 0.6, hand_right: true },
         Girl { host: "weather", img: "media/side/snow/bunny.webp", edge_frac: 0.6, hand_right: true },
@@ -267,7 +276,10 @@ pub fn sync(app: &AppHandle, host: &str, nudge: bool) {
     }
     let (Ok(pos), Ok(size)) = (h.outer_position(), h.outer_size()) else { return };
     let scale = h.scale_factor().unwrap_or(1.0);
-    let mut host_rect = (pos.x, pos.y, size.width as i32, size.height as i32);
+    // Windows tính cả viền kéo giãn vô hình (~8px) vào outer_position; cắt theo mép đó
+    // thì hở một khe giữa nhân vật và khung, nên lấy mép vùng nội dung.
+    let inset = if tucked(host) { h.inner_position().map_or(0, |p| (p.x - pos.x).max(0)) } else { 0 };
+    let mut host_rect = (pos.x + inset, pos.y, size.width as i32 - 2 * inset, size.height as i32);
     if nudge {
         let area = h.current_monitor().ok().flatten().map(|m| {
             let a = m.work_area();
@@ -277,19 +289,19 @@ pub fn sync(app: &AppHandle, host: &str, nudge: bool) {
         if shift > 0 {
             host_rect.0 += shift;
             // Event Moved của bảng sẽ gọi lại sync (không nudge) — vị trí khớp.
-            let _ = h.set_position(PhysicalPosition::new(host_rect.0, host_rect.1));
+            let _ = h.set_position(PhysicalPosition::new(host_rect.0 - inset, host_rect.1));
         }
     }
     let (x, y, w, hh) = layout(host_rect, spec.edge_frac, scale);
     let _ = girl.set_size(PhysicalSize::new(w.max(1) as u32, hh.max(1) as u32));
     let _ = girl.set_position(PhysicalPosition::new(x, y));
     // "edge": mép bảng ở đâu trong cửa sổ nhân vật (0..1 từ trái), để side.html
-    // làm mờ phần người đè lên bảng cho thấy nội dung bên dưới. "img": ảnh của
+    // làm mờ ("tuck": cắt hẳn) phần người đè lên bảng. "img": ảnh của
     // bộ đang chọn (side.html chỉ đổi src khi khác).
     let _ = app.emit_to(
         label,
         "side-layout",
-        json!({ "flip": flip(spec.hand_right), "edge": spec.edge_frac, "img": spec.img }),
+        json!({ "flip": flip(spec.hand_right), "edge": spec.edge_frac, "tuck": tucked(host), "img": spec.img }),
     );
     let _ = girl.show();
 }
@@ -370,6 +382,18 @@ mod tests {
                 assert!(g.img.starts_with("media/side/"), "{}/{}", s.id, g.host);
             }
         }
+    }
+
+    #[test]
+    fn settings_girl_is_tucked_behind_the_frame() {
+        // Phần quá mép phải bị cắt hẳn: menu nhóm nằm ngay sát mép trái.
+        assert!(tucked("settings"));
+        assert!(!tucked("tasks"));
+        for i in 0..SETS.len() {
+            assert_eq!(girl_in(i, "settings").unwrap().edge_frac, SETTINGS_EDGE);
+        }
+        let page = include_str!("../../app/side.html");
+        assert!(page.contains("p.tuck"), "side.html phải cắt theo cờ tuck");
     }
 
     #[test]

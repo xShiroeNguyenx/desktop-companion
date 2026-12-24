@@ -1,0 +1,326 @@
+/*
+  Bố cục cửa sổ Cài đặt (settings.html): menu nhóm | một nhóm đang chọn | dải pet.
+
+  Nguyên tắc: chữ luôn nằm trên nền đặc. Đồ trang trí chỉ ở dải .set-stage bên
+  phải (nơi pet đứng), ở viền khung và ở nền sau thẻ, không bao giờ đè lên chữ. Nhân vật bám mép trái đứng
+  hẳn ngoài khung (sidegirl.rs, SETTINGS_EDGE).
+
+  Nạp SAU theme-*.css. Theme chỉ đổi biến --set-* (và biến chung của ui.css) khai
+  ở `body.set-page[data-theme="…"]` trong file của nó; bố cục nằm hết ở đây.
+*/
+.set-page {
+  --set-side: rgba(255, 255, 255, 0.035);
+  --set-card: #252732;
+  --set-line: #3a3d4d;
+  --set-row: #2c2f3c;
+  --set-field: #1b1c23;
+  --set-field-line: #4a4e62;
+  --set-title: #fff;
+  --set-soft: rgba(255, 115, 171, 0.14);
+  --set-soft-text: #ffb3d1;
+  --set-on: #ff73ab;
+  --set-on-text: #2a0f1b;
+  --set-on-bg: var(--set-on); /* nền nút chính + nhóm đang chọn (được phép gradient) */
+  --set-deco: none;           /* hình ở dải pet */
+  --set-mark: none;           /* ký hiệu trước chữ trên nút Lưu */
+  /* Khung vẽ bằng ảnh (giá trị border-image) và phần chừa chỗ đi kèm. */
+  --set-win-frame: none;      /* viền quanh cả cửa sổ */
+  --set-win-pad: 0px;         /* bề dày viền đó, để chữ né ra */
+  --set-card-frame: none;     /* viền thẻ nội dung */
+  --set-card-edge: 1px;       /* border-width của thẻ */
+  --set-on-frame: none;       /* viền nút chính + nhóm đang chọn */
+  --set-main-bg: none;        /* nền sau thẻ */
+  --set-sep: linear-gradient(var(--set-line), var(--set-line)) center / 100% 1px no-repeat;
+  --set-foot-deco: none;      /* hình nền chân trang */
+  --set-foot-rise: 0px;       /* phần hình đó nhô lên trên chân trang */
+  /* Bề rộng dải pet. windows.rs (settings_stage_width) tính lại đúng công thức
+     này để đặt pet vào giữa dải: sửa một bên thì sửa cả bên kia. */
+  --stage: clamp(140px, 22vw, 210px);
+}
+html:has(body.set-page), body.set-page { height: 100%; overflow: hidden; }
+body.set-page { padding: 0; gap: 0; }
+/* Theme phủ 4 góc trang trí lên cả trang: ở đây chúng chỉ nằm trong .set-stage. */
+html:has(body.set-page)::after { content: none !important; }
+/* display:flex của các khối bên dưới thắng [hidden] của trình duyệt. */
+.set-page [hidden] { display: none !important; }
+
+/* Viền cửa sổ: nằm trên cùng, chuột bấm xuyên qua. */
+body.set-page > .set-win {
+  position: fixed; inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  border: 0 solid transparent;
+  border-image: var(--set-win-frame);
+}
+
+.set-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr) var(--stage);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* ─── Menu nhóm ───────────────────────────────────────────────────────── */
+.set-side {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: calc(14px + var(--set-win-pad)) 8px calc(8px + var(--set-foot-rise) * 0.3) calc(14px + var(--set-win-pad) * 0.6);
+  background: var(--set-side);
+  border-right: 1px solid var(--set-line);
+}
+.set-side h2 { padding: 0 8px 10px; font-size: 17px; font-weight: 700; color: var(--set-title); }
+.set-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-right: 4px;
+}
+.set-nav button {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: var(--set-nav-h, 33px);
+  padding: 5px 9px;
+  border: 0 solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+.set-nav button.sep { margin-top: 13px; }
+.set-nav button.sep::before {
+  content: '';
+  position: absolute;
+  left: 4px; right: 4px; top: -13px;
+  height: 13px;
+  background: var(--set-sep);
+}
+.set-nav button { position: relative; }
+.set-nav button:hover { background: var(--set-soft); }
+.set-nav button[aria-selected="true"] { background: var(--set-on-bg); border-image: var(--set-on-frame); color: var(--set-on-text); font-weight: 600; }
+.set-nav .ico { flex: 0 0 18px; text-align: center; }
+
+/* ─── Nội dung ────────────────────────────────────────────────────────── */
+.set-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: calc(14px + var(--set-win-pad) * 0.8) 16px calc(14px + var(--set-foot-rise));
+  background: var(--set-main-bg);
+}
+/* Ẩn thanh cuộn: vẫn cuộn bằng chuột / phím, nội dung bị cắt ở đáy cho biết còn nữa. */
+.set-main, .set-nav { scrollbar-width: none; }
+.set-main::-webkit-scrollbar, .set-nav::-webkit-scrollbar { display: none; }
+
+.set-group { display: flex; flex-direction: column; gap: 14px; }
+.set-main > .set-group {
+  flex: 0 0 auto;
+  padding: 18px 20px 20px;
+  border: solid var(--set-line);
+  border-width: var(--set-card-edge);
+  border-image: var(--set-card-frame);
+  border-radius: 14px;
+  background: var(--set-card);
+  background-clip: padding-box;
+}
+.set-group > h3 {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--set-line);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--set-title);
+}
+.set-group > h3[data-sub]::after {
+  content: attr(data-sub);
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.set-field { display: flex; flex-direction: column; gap: 6px; }
+.set-main label, .set-main .wall-label { font-size: 13px; color: var(--text); }
+.set-main .set-field > label, .set-main .wall-label { font-weight: 600; }
+.set-page .status { font-size: 12.5px; line-height: 1.5; }
+.set-page .status:empty { min-height: 0; }
+
+/* .set-page ở đầu để thắng luật tô ô nhập chung của theme-*.css. */
+.set-page .set-main select,
+.set-page .set-main textarea,
+.set-page .set-main input[type="text"],
+.set-page .set-main input[type="password"] {
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--set-field-line);
+  border-radius: 8px;
+  background-color: var(--set-field);
+  box-shadow: none;
+  color: var(--text);
+  font-size: 13.5px;
+}
+.set-main ::placeholder { color: var(--muted); opacity: 1; }
+.set-main select:disabled, .set-main input:disabled { opacity: 0.6; }
+
+.set-main button.ghost {
+  min-height: 36px;
+  padding: 7px 12px;
+  border-color: var(--set-field-line);
+  background: var(--set-soft);
+  color: var(--set-soft-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.set-main .row > :is(input, select) ~ button { flex: 0 0 auto; }
+.set-main button.ghost:hover { border-color: var(--set-on); }
+.set-page button.action { border: 0 solid transparent; border-image: var(--set-on-frame); background: var(--set-on-bg); color: var(--set-on-text); font: inherit; font-weight: 700; }
+.set-page button.action:hover { filter: brightness(1.06); }
+
+.set-page :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--set-on);
+  outline-offset: 2px;
+}
+.set-nav button:focus-visible { outline-offset: -2px; }
+.set-nav button[aria-selected="true"]:focus-visible { outline-color: var(--set-on-text); }
+
+/* Hàng bật / tắt: nhãn trái, công tắc phải. */
+.set-toggle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--set-line);
+  border-radius: 10px;
+  background: var(--set-row);
+}
+.set-toggle label { flex: 1; padding: 10px 0; line-height: 1.4; cursor: pointer; }
+.set-main .set-toggle input[type="checkbox"] {
+  appearance: none;
+  flex: 0 0 auto;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--muted);
+  border-radius: 11px;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.set-main .set-toggle input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  left: 3px; top: 3px;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s, background 0.15s;
+}
+.set-main .set-toggle input[type="checkbox"]:checked { background: var(--set-on); border-color: var(--set-on); }
+.set-main .set-toggle input[type="checkbox"]:checked::after { transform: translateX(16px); background: var(--set-on-text); }
+.set-main .set-toggle input[type="checkbox"]:disabled { opacity: 0.45; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .set-main .set-toggle input, .set-main .set-toggle input::after { transition: none !important; }
+}
+
+/* Công tắc "Bunny Lounge". */
+.set-toggle--premium { border-color: var(--set-on); background: var(--set-soft); }
+.set-toggle--premium label { display: flex; flex-direction: column; gap: 2px; }
+.premium-title { font-size: 14px; font-weight: 700; color: var(--set-soft-text); }
+.premium-sub { font-size: 12.5px; color: var(--muted); }
+
+/* 🖼 Hình nền: ảnh đang đặt + lưới hình nền vẽ sẵn. */
+.wall-now { display: flex; gap: 12px; align-items: center; }
+.wall-now img, .wall-now .wall-empty {
+  width: 128px; height: 72px; flex: 0 0 auto; border-radius: 8px; object-fit: cover;
+  border: 1px solid var(--set-field-line); background: var(--set-field);
+}
+.wall-name { min-width: 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.wall-now .wall-name { flex: 1; }
+.wall-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wall-grid button {
+  padding: 0; border-radius: 8px; overflow: hidden; cursor: pointer; position: relative;
+  border: 1px solid var(--set-field-line); background: none; aspect-ratio: 16 / 9;
+}
+.wall-grid button:hover { border-color: var(--set-on); }
+.wall-grid button:disabled { opacity: 0.5; cursor: wait; }
+.wall-grid canvas { width: 100%; height: 100%; display: block; }
+.wall-grid span {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 6px; font-size: 12px;
+  color: #fff; background: rgba(0, 0, 0, 0.62); text-align: left;
+}
+
+/* 🛰 Danh sách site theo dõi. */
+.mon-list { display: flex; flex-direction: column; gap: 8px; }
+.mon-list:empty { display: none; }
+.mon-row { display: grid; grid-template-columns: 10px 1fr auto auto auto auto; align-items: center; gap: 8px; font-size: 13px; }
+.mon-row .n { min-width: 0; display: flex; flex-direction: column; }
+.mon-row .n b, .mon-row .n small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mon-row .n small { font-size: 12px; color: var(--muted); }
+.mon-row .v { color: var(--muted); white-space: nowrap; }
+.mon-row button { background: none; border: none; cursor: pointer; font-size: 14px; padding: 2px; }
+.mon-row button.off { opacity: 0.35; filter: grayscale(1); }
+.mon-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.mon-dot.up { background: #57d48c; }
+.mon-dot.warn { background: #ffd166; }
+.mon-dot.down { background: #ff6b6b; }
+
+/* ─── Dải pet: chỗ duy nhất có đồ trang trí ───────────────────────────── */
+.set-stage {
+  background: var(--set-deco);
+  pointer-events: none;
+}
+
+/* ─── Chân trang: nút Lưu luôn nhìn thấy ──────────────────────────────── */
+.set-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+  isolation: isolate;
+  padding: 10px calc(16px + var(--set-win-pad) * 0.6);
+  border-top: 1px solid var(--set-foot-line, var(--set-line));
+  background: var(--set-foot-bg, var(--set-card));
+}
+.set-foot::before {
+  content: '';
+  position: absolute; inset: calc(-1px - var(--set-foot-rise)) 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--set-foot-deco);
+}
+.set-foot .status { flex: 1; margin: 0; }
+.set-foot button.action { flex: 0 0 auto; min-height: 38px; padding: 8px 26px; border-radius: 10px; }
+.set-foot button.action::before { content: var(--set-mark); margin-right: 9px; }
+
+/* Chân trang có hình nền: dòng trạng thái cần nền riêng để đọc được. */
+[data-theme="snow"] .set-foot .status:not(:empty) { flex: 0 1 auto; margin-right: auto; padding: 5px 12px; border-radius: 8px; background: var(--set-card); }
+
+/* Cửa sổ hẹp: menu còn biểu tượng (tên nhóm ở tooltip). */
+@media (max-width: 760px) {
+  .set-body { grid-template-columns: calc(58px + var(--set-win-pad) * 0.6) minmax(0, 1fr) var(--stage); }
+  .set-side { padding: calc(10px + var(--set-win-pad)) 6px calc(10px + var(--set-foot-rise)) calc(6px + var(--set-win-pad) * 0.6); }
+  .set-side h2, .set-nav .txt { display: none; }
+  .set-nav { padding-right: 0; }
+  .set-nav button { justify-content: center; }
+  .set-main { padding: calc(10px + var(--set-win-pad)) 10px calc(10px + var(--set-foot-rise)); }
+  .set-main > .set-group { padding: 14px; }
+}

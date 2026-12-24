@@ -109,6 +109,28 @@
     return { x, y: clamp(r.y + r.h - gap - tb.h, 0, H - tb.h) };
   }
 
+  const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  /**
+   * Chỗ đặt cột công cụ đứng cỡ `v` khi thanh ngang đã nằm ở `bar` {x, y, w, h}: bên phải
+   * vùng chọn, canh đáy; hết chỗ thì sang trái; hết nữa thì nằm trong, sát mép phải. Không
+   * đè lên thanh ngang: vướng thì dời lên trên hoặc xuống dưới nó.
+   */
+  function sidebarPos(r, v, bar, W, H, gap) {
+    const bottom = clamp(r.y + r.h - v.h, 0, Math.max(0, H - v.h));
+    const inner = clamp(r.x + r.w - gap - v.w, 0, Math.max(0, W - v.w));
+    const xs = [r.x + r.w + gap, r.x - gap - v.w, inner].filter((x) => x >= 0 && x + v.w <= W);
+    const ys = [bottom, bar.y - gap - v.h, bar.y + bar.h + gap].filter((y) => y >= 0 && y + v.h <= H);
+    for (const x of xs) {
+      for (const y of ys) {
+        if (!overlaps({ x, y, w: v.w, h: v.h }, bar)) return { x, y };
+      }
+    }
+    // Thanh ngang chắn hết các chỗ trên: đứng cạnh nó, bên nào còn rộng thì đứng.
+    const left = bar.x - gap - v.w;
+    return { x: left >= 0 ? left : clamp(bar.x + bar.w + gap, 0, Math.max(0, W - v.w)), y: bottom };
+  }
+
   /**
    * Hai đỉnh cánh của đầu mũi tên tại (x2, y2), mũi tên đi từ (x1, y1). `size` = độ dài
    * cánh. Đoạn quá ngắn (hai điểm trùng nhau) thì trả null.
@@ -122,6 +144,20 @@
       [x2 - size * Math.cos(ang - spread), y2 - size * Math.sin(ang - spread)],
       [x2 - size * Math.cos(ang + spread), y2 - size * Math.sin(ang + spread)],
     ];
+  }
+
+  /**
+   * Mũi tên nét dày `lw` (`k` = pixel ảnh trên mỗi CSS px): `head` là hai đỉnh cánh, `neck`
+   * là chỗ thân dừng lại (trong lòng đầu mũi tên, để đầu nét tròn không lòi ra khỏi mũi
+   * nhọn). Đầu to theo nét, nét mảnh vẫn thấy rõ; mũi tên ngắn thì đầu co theo.
+   */
+  function arrowShape(x1, y1, x2, y2, lw, k) {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const size = Math.min(lw * 4 + 10 * k, len);
+    const head = arrowHead(x1, y1, x2, y2, size);
+    if (!head) return null;
+    const back = (size * 0.75) / len;
+    return { head, neck: [x2 - (x2 - x1) * back, y2 - (y2 - y1) * back] };
   }
 
   /**
@@ -232,7 +268,7 @@
 
   const api = {
     HANDLES, MIN_SIZE, normRect, cropRect, usable, handlePoints, hitTest, dragRect,
-    cursorFor, toolbarPos, arrowHead, snapEnd, WIDTHS, DEFAULT_WIDTH, stepWidth, strokeFor, ocrScale, fileName,
+    cursorFor, toolbarPos, sidebarPos, arrowHead, arrowShape, snapEnd, WIDTHS, DEFAULT_WIDTH, stepWidth, strokeFor, ocrScale, fileName,
     mosaicBlock, mosaicGrid, nextStep, inkOn, AI_MAX_CHARS, aiScale, aiFallback,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

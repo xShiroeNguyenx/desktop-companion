@@ -5,212 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="stylesheet" href="ui.css" />
   <title data-i18n="settings.title">Cài đặt</title>
-  <style>
-    /* ─── Bố cục 2 cột ôm lấy nhân vật ở giữa ───────────────────────────────
-       Mượn cách của anime-companion (side columns): một lưới 3 track —
-       cột | khoảng giữa cho nhân vật | cột. Hai cột cùng track size và cùng
-       hàng nên luôn bằng nhau dù mỗi bên chứa gì. */
-    html, body { height: 100%; overflow: hidden; }
-    body {
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0;
-      /* Nền hồng rất nhạt để lớp kính bên trên có gì đó ăn qua. */
-      background:
-        radial-gradient(120% 90% at 50% 0%, rgba(255, 150, 190, 0.14), transparent 60%),
-        var(--bg);
-    }
-
-    .set-head {
-      flex: 0 0 auto;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 14px 6px;
-    }
-    .set-head h2 { font-size: 15px; }
-    .set-head .set-sub { font-size: 11px; color: var(--muted); }
-
-    /* Hai cột chồng lên nhau trên cùng một lưới với khoảng giữa, rồi TRÀN
-       vào giữa một chút — pet ở dưới chỉ cần ló ra là đủ, không phải chừa
-       nguyên một hành lang trống. */
-    .set-grid {
-      flex: 1 1 auto;
-      min-height: 0;
-      display: grid;
-      /* Khe giữa cho pet, hai cột chia đều phần còn lại. minmax(0,1fr)
-         cho phép cột co lại thay vì tràn ra ngoài cửa sổ. */
-      --pet-gap: clamp(120px, 20%, 190px);
-      grid-template-columns: minmax(0, 1fr) var(--pet-gap) minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr);
-      gap: 0;
-      padding: 0 10px 6px;
-    }
-
-    /* ─── Cột kính sakura ──────────────────────────────────────────────── */
-    .set-col {
-      position: relative;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding: 10px;
-      overflow-y: auto;
-      border-radius: 14px;
-      border: 1px solid rgba(255, 150, 190, 0.32);
-      background: linear-gradient(165deg, rgba(255, 183, 213, 0.16), rgba(255, 218, 233, 0.06));
-      backdrop-filter: blur(10px);
-      box-shadow:
-        0 8px 22px rgba(255, 150, 190, 0.10),
-        inset 0 1px 0 rgba(255, 255, 255, 0.10);
-      scrollbar-width: thin;
-      scrollbar-color: rgba(255, 150, 190, 0.4) transparent;
-    }
-    .set-col::-webkit-scrollbar { width: 6px; }
-    .set-col::-webkit-scrollbar-thumb {
-      background: rgba(255, 150, 190, 0.35);
-      border-radius: 3px;
-    }
-    /* Mỗi cột ở đúng track của nó; margin âm cho mép trong lấn vào khe giữa
-       một chút, nên pet đứng nép sau 2 tấm kính thay vì giữa sân trống.
-       (Không dùng span chồng track — grid sẽ đẩy cột thứ hai xuống hàng mới.) */
-    .set-col--left  { grid-column: 1; margin-right: -20px; }
-    .set-col--right { grid-column: 3; margin-left: -20px; }
-
-    /* Cửa sổ hẹp thì thu khe giữa lại, 2 cột chia đôi (pet bị che là chấp nhận). */
-    @media (max-width: 620px) {
-      .set-grid { --pet-gap: 8px; }
-      .set-col--left  { margin-right: 0; }
-      .set-col--right { margin-left: 0; }
-    }
-
-    /* ─── Nhóm trong cột ───────────────────────────────────────────────── */
-    .set-group { display: flex; flex-direction: column; gap: 7px; }
-    .set-group > h3 {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 10.5px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      color: var(--accent);
-      padding-bottom: 4px;
-      border-bottom: 1px solid rgba(255, 150, 190, 0.2);
-    }
-    .set-field { display: flex; flex-direction: column; gap: 3px; }
-
-    /* Hàng có checkbox: nhãn trái, ô tick phải. */
-    .set-toggle {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 8px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 150, 190, 0.18);
-      background: rgba(255, 255, 255, 0.03);
-    }
-    .set-toggle label { flex: 1; font-size: 12px; color: var(--text); }
-
-    /* Công tắc "Bunny Lounge": chữ ánh hồng–tím, viền sáng hơn các hàng khác. */
-    .set-toggle--premium {
-      border-color: rgba(255, 150, 190, 0.45);
-      background: linear-gradient(120deg, rgba(255, 115, 171, 0.12), rgba(160, 130, 255, 0.10));
-    }
-    .set-toggle--premium label { display: flex; flex-direction: column; gap: 1px; cursor: pointer; }
-    .premium-title {
-      font-size: 12.5px;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      background: linear-gradient(90deg, #ff8fc0, #ffd1e6 45%, #b9a2ff);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-    .premium-sub { font-size: 10.5px; color: var(--muted); }
-    .set-toggle input { flex: 0 0 auto; accent-color: var(--accent); }
-
-    /* Ô nhập / select trong cột: viền hồng nhạt cho ăn với lớp kính. */
-    .set-col select,
-    .set-col input[type="text"],
-    .set-col input[type="password"] {
-      border-color: rgba(255, 150, 190, 0.22);
-      background: rgba(28, 30, 40, 0.66);
-      padding: 6px 9px;
-      font-size: 12.5px;
-    }
-    .set-col select:focus,
-    .set-col input:focus {
-      outline: none;
-      border-color: rgba(255, 150, 190, 0.6);
-    }
-    .set-col button.ghost {
-      background: rgba(255, 150, 190, 0.12);
-      border-color: rgba(255, 150, 190, 0.28);
-      padding: 6px 10px;
-      font-size: 12px;
-    }
-    .set-col button.ghost:hover {
-      background: rgba(255, 150, 190, 0.24);
-      border-color: rgba(255, 150, 190, 0.5);
-    }
-    /* 🖼 Hình nền: ảnh đang đặt + lưới hình nền vẽ sẵn. */
-    .wall-now { display: flex; gap: 8px; align-items: center; }
-    .wall-now img, .wall-now .wall-empty {
-      width: 96px; height: 54px; flex: 0 0 auto; border-radius: 6px; object-fit: cover;
-      border: 1px solid rgba(255, 150, 190, 0.28); background: rgba(255, 255, 255, 0.05);
-    }
-    .wall-now .wall-name { flex: 1; min-width: 0; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
-    .wall-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-    .wall-grid button {
-      padding: 0; border-radius: 6px; overflow: hidden; cursor: pointer; position: relative;
-      border: 1px solid rgba(255, 150, 190, 0.28); background: none; aspect-ratio: 16 / 9;
-    }
-    .wall-grid button:hover { border-color: rgba(255, 150, 190, 0.7); }
-    .wall-grid button:disabled { opacity: 0.5; cursor: wait; }
-    .wall-grid canvas { width: 100%; height: 100%; display: block; }
-    .wall-grid span {
-      position: absolute; left: 0; right: 0; bottom: 0; padding: 1px 4px; font-size: 10px;
-      color: #fff; background: rgba(0, 0, 0, 0.45); text-align: left;
-    }
-    .set-col label, .set-col .wall-label { font-size: 11.5px; }
-    .set-col .status { font-size: 11px; }
-
-    /* Chân cửa sổ: nút Lưu luôn nhìn thấy, không bị cuộn mất. */
-    .set-foot {
-      flex: 0 0 auto;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 8px 14px 12px;
-      border-top: 1px solid rgba(255, 150, 190, 0.14);
-    }
-    .set-foot .status { flex: 1; margin: 0; }
-    .set-foot button.action { flex: 0 0 auto; padding: 9px 24px; }
-
-    /* 🛰 Danh sách site theo dõi. */
-    .mon-list { display: flex; flex-direction: column; gap: 4px; }
-    .mon-list:empty { display: none; }
-    .mon-row { display: grid; grid-template-columns: 10px 1fr auto auto auto auto; align-items: center; gap: 8px; font-size: 12px; }
-    .mon-row .n { min-width: 0; display: flex; flex-direction: column; }
-    .mon-row .n b, .mon-row .n small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mon-row .n small { color: var(--muted); }
-    .mon-row .v { color: var(--muted); white-space: nowrap; }
-    .mon-row button { background: none; border: none; cursor: pointer; font-size: 13px; padding: 0 2px; }
-    .mon-row button.off { opacity: 0.35; filter: grayscale(1); }
-    .mon-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
-    .mon-dot.up { background: #57d48c; }
-    .mon-dot.warn { background: #ffd166; }
-    .mon-dot.down { background: #ff6b6b; }
-  </style>
   <!-- Giao diện đi kèm bộ nhân vật ❄️ Xứ Tuyết (settings.js đặt body[data-theme]). -->
   <link rel="stylesheet" href="theme-snow.css" />
   <!-- Giao diện Gothic Lolita đi kèm bộ 🐱 Neko Lounge. -->
   <link rel="stylesheet" href="theme-gothic.css" />
   <link rel="stylesheet" href="theme-fox.css" />
+  <!-- Bố cục trang này; nạp sau các theme, lấy màu từ biến --set-* của chúng. -->
+  <link rel="stylesheet" href="settings.css" />
 </head>
-<body>
+<body class="set-page">
   <div id="bootErr" style="display:none; background:#5a1f1f; color:#ffd; padding:8px; margin:8px; border-radius:6px; font-size:12px; white-space:pre-wrap;"></div>
   <script>
     (function () {
@@ -227,14 +30,17 @@
     })();
   </script>
 
-  <div class="set-head">
-    <h2 data-i18n="settings.heading">⚙️ Cài đặt</h2>
-  </div>
+  <!-- Ba dải: menu nhóm | nội dung nhóm đang chọn | chỗ pet đứng. Chữ và đồ trang
+       trí không bao giờ chung một dải (settings.css). -->
+  <div class="set-body">
+    <div class="set-side">
+      <h2 data-i18n="settings.heading">⚙️ Cài đặt</h2>
+      <!-- js/settings-nav.js dựng nút từ các .set-group[data-tab] bên dưới. -->
+      <div class="set-nav" id="setNav" role="tablist" aria-orientation="vertical"></div>
+    </div>
 
-  <div class="set-grid">
-    <!-- ─── Cột trái: AI + hệ thống ─────────────────────────────────── -->
-    <div class="set-col set-col--left">
-      <div class="set-group">
+    <div class="set-main" id="setMain">
+      <div class="set-group" data-tab="ai">
         <h3 data-sub="Nhà cung cấp AI và mô hình trò chuyện" data-i18n-sub="settings.ai.sub" data-i18n="settings.ai.title">🤖 Trí tuệ nhân tạo</h3>
         <div class="set-field">
           <label for="provider" data-i18n="settings.ai.provider">Nhà cung cấp AI</label>
@@ -320,8 +126,122 @@
         </div>
       </div>
 
+      <div class="set-group" data-tab="pal">
+        <h3 data-sub="Tên và cách xưng hô" data-i18n-sub="settings.pal.sub" data-i18n="settings.pal.title">🌸 Bạn đồng hành</h3>
+        <div class="set-field">
+          <label for="petName" data-i18n="settings.pal.petName">Tên của em</label>
+          <input type="text" id="petName" data-i18n-placeholder="settings.pal.petNamePh" maxlength="20" placeholder="Chưa đặt tên" />
+        </div>
+        <div class="set-field">
+          <label for="messageLanguage" data-i18n="settings.pal.lang">Em nói bằng</label>
+          <select id="messageLanguage">
+            <option value="vi" data-i18n="settings.pal.langVi">Tiếng Việt</option>
+            <option value="ja" data-i18n="settings.pal.langJa">日本語 (tiếng Nhật)</option>
+            <option value="en" data-i18n="settings.pal.langEn">English (tiếng Anh)</option>
+          </select>
+          <div class="status" data-i18n="settings.pal.langHint">Câu nhắc, câu khen và câu trả lời chat theo ngôn ngữ này.</div>
+        </div>
+        <div class="set-field" id="viPairBlock">
+          <label for="viPair" data-i18n="settings.pal.viPair">Xưng hô</label>
+          <select id="viPair">
+            <option value="em|anh">em – anh</option>
+            <option value="em|chị">em – chị</option>
+            <option value="mình|bạn">mình – bạn</option>
+            <option value="tớ|cậu">tớ – cậu</option>
+            <option value="em|sếp">em – sếp</option>
+            <option value="custom" data-i18n="settings.pal.custom">Tự nhập…</option>
+          </select>
+          <div class="row tight" id="viCustom" style="display:none;">
+            <input type="text" id="viSelf" data-i18n-placeholder="settings.pal.viSelf" data-i18n-aria-label="settings.pal.viSelf" maxlength="12" placeholder="Em tự xưng" aria-label="Em tự xưng" />
+            <input type="text" id="viUser" data-i18n-placeholder="settings.pal.viUser" data-i18n-aria-label="settings.pal.viUser" maxlength="12" placeholder="Em gọi bạn là" aria-label="Em gọi bạn là" />
+          </div>
+        </div>
+        <div class="set-field">
+          <label for="userName" data-i18n="settings.pal.userName">Tên của bạn</label>
+          <input type="text" id="userName" data-i18n-placeholder="settings.pal.optional" maxlength="20" placeholder="Không bắt buộc" />
+        </div>
+        <div class="set-field">
+          <label for="bdayMonth" data-i18n="settings.pal.birthday">Sinh nhật của bạn</label>
+          <div class="row tight">
+            <select id="bdayDay" data-i18n-aria-label="settings.pal.bdayDay" aria-label="Ngày sinh"></select>
+            <select id="bdayMonth" data-i18n-aria-label="settings.pal.bdayMonth" aria-label="Tháng sinh"></select>
+          </div>
+          <div class="status" data-i18n="settings.pal.bdayHint">Không bắt buộc, chỉ ngày và tháng. Hôm đó em sẽ chúc mừng bạn 🎂</div>
+        </div>
+        <div class="set-field" id="jaHonorificBlock">
+          <label for="jaHonorific" data-i18n="settings.pal.jaHonorific">Gọi tên bằng tiếng Nhật</label>
+          <select id="jaHonorific">
+            <option value="さん">〜さん</option>
+            <option value="くん">〜くん</option>
+            <option value="ちゃん">〜ちゃん</option>
+            <option value="様">〜様</option>
+            <option value="" data-i18n="settings.pal.nameOnly">Chỉ gọi tên</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="set-group" data-tab="look">
+        <h3 data-sub="Nhân vật, bộ sưu tập, model" data-i18n-sub="settings.look.sub" data-i18n="settings.look.title">🎨 Diện mạo</h3>
+        <div class="set-toggle set-toggle--premium">
+          <label for="sideGirls">
+            <span class="premium-title">🌸 Bunny Lounge</span>
+            <span class="premium-sub" data-i18n="settings.look.bunnySub">Các cô nàng tựa bên khung Cài đặt, Công việc, Trợ lý văn bản, Thời tiết &amp; Mini Games</span>
+          </label>
+          <input type="checkbox" id="sideGirls" />
+        </div>
+        <div class="set-field">
+          <div class="row tight">
+            <button class="ghost" id="openCollection" data-i18n="settings.look.collection" type="button" style="flex:1;">🍬 Bộ sưu tập: skin widget, hiệu ứng, bộ nhân vật</button>
+          </div>
+          <div class="status" data-i18n="settings.look.candyHint">Kẹo kiếm được từ việc đã xong, phiên Tập trung, chat, vuốt đầu, thắng game. Đổi kẹo lấy đồ trang trí; không mua bằng tiền thật.</div>
+        </div>
+        <div class="set-field">
+          <label for="addModelFolder" data-i18n="settings.look.models">Model Live2D tự thêm</label>
+          <div id="customModelList" style="display:flex; flex-direction:column; gap:4px;"></div>
+          <button class="ghost" id="addModelFolder" data-i18n="settings.look.pickFolder" type="button" style="margin-top:4px;">📁 Chọn thư mục model...</button>
+          <div class="status" id="modelFolderStatus"></div>
+          <div class="status"><span data-i18n="settings.look.folderHintA">Chọn thư mục chứa file </span><b>*.model3.json</b><span data-i18n="settings.look.folderHintB">. Sau khi thêm, chọn model trong menu chuột phải → Diện mạo.</span></div>
+        </div>
+      </div>
+
+      <div class="set-group" data-tab="tr">
+        <h3 data-sub="Ngôn ngữ và ngữ cảnh dịch" data-i18n-sub="settings.tr.sub" data-i18n="settings.tr.title">🌐 Dịch thuật</h3>
+        <div class="set-field">
+          <label for="target" data-i18n="settings.tr.target">Ngôn ngữ dịch mặc định</label>
+          <select id="target">
+            <option value="vi" data-i18n="settings.tr.vi">Tiếng Việt</option>
+            <option value="en" data-i18n="settings.tr.en">Tiếng Anh</option>
+            <option value="ja" data-i18n="settings.tr.ja">Tiếng Nhật</option>
+          </select>
+        </div>
+        <div class="set-field">
+          <label for="targetAlt" data-i18n="settings.tr.alt">Đoạn đã là ngôn ngữ trên thì dịch sang</label>
+          <select id="targetAlt">
+            <option value="vi" data-i18n="settings.tr.vi">Tiếng Việt</option>
+            <option value="en" data-i18n="settings.tr.en">Tiếng Anh</option>
+            <option value="ja" data-i18n="settings.tr.ja">Tiếng Nhật</option>
+          </select>
+          <div class="status" data-i18n="settings.tr.altHint">Cho cửa sổ dịch nhanh (bông hoa, chữ trong ảnh chụp): AI tự nhận ra đoạn đã là ngôn ngữ dịch mặc định và dịch sang ngôn ngữ này, trong cùng một lượt gọi.</div>
+        </div>
+        <div class="set-field">
+          <label for="defaultContext" data-i18n="settings.tr.context">Ngữ cảnh dịch mặc định</label>
+          <select id="defaultContext">
+            <option value="" data-i18n="settings.tr.noContext">(Không dùng ngữ cảnh)</option>
+          </select>
+          <div class="status" data-i18n="settings.tr.contextHint">Dùng khi click nhanh bông hoa (dịch ngay).</div>
+        </div>
+        <div class="set-field">
+          <label for="newContext" data-i18n="settings.tr.contexts">Danh sách ngữ cảnh có sẵn</label>
+          <div id="contextList" style="display:flex; flex-direction:column; gap:4px;"></div>
+          <div class="row tight" style="margin-top:4px;">
+            <input type="text" id="newContext" data-i18n-placeholder="settings.tr.newPh" placeholder="Thêm ngữ cảnh mới..." />
+            <button class="ghost" id="addContext" data-i18n="settings.tr.add" style="flex:0 0 auto;" type="button">+ Thêm</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Tạm ẩn: chưa có engine giọng nói phù hợp (xem TTS_ENABLED trong tts.rs). -->
-      <div class="set-group" style="display:none">
+      <div class="set-group" data-tab="tts" style="display:none">
         <h3 data-sub="Giọng đọc của em" data-i18n-sub="settings.tts.sub" data-i18n="settings.tts.title">🔊 Giọng nói</h3>
         <div class="set-field">
           <label for="ttsEngine" data-i18n="settings.tts.engine">Em đọc thành tiếng</label>
@@ -348,7 +268,7 @@
         </div>
       </div>
 
-      <div class="set-group">
+      <div class="set-group" data-tab="remind" data-sep>
         <h3 data-sub="Nghỉ mắt, uống nước, vận động" data-i18n-sub="settings.remind.sub" data-i18n="settings.remind.title">⏰ Nhắc nhở</h3>
         <div class="set-field">
           <label for="remindEyes" data-i18n="settings.remind.eyes">Nhắc nghỉ mắt</label>
@@ -384,7 +304,89 @@
         </div>
       </div>
 
-      <div class="set-group">
+      <div class="set-group" data-tab="focus">
+        <h3 data-sub="Phiên tập trung và giờ nghỉ" data-i18n-sub="settings.focus.sub" data-i18n="settings.focus.title">🍅 Tập trung</h3>
+        <div class="set-field">
+          <label for="focusMin" data-i18n="settings.focus.length">Mỗi phiên tập trung</label>
+          <select id="focusMin">
+            <option value="15">15 phút</option>
+            <option value="25">25 phút</option>
+            <option value="30">30 phút</option>
+            <option value="45">45 phút</option>
+            <option value="50">50 phút</option>
+            <option value="60">60 phút</option>
+          </select>
+        </div>
+        <div class="set-field">
+          <label for="breakMin" data-i18n="settings.focus.break">Nghỉ sau mỗi phiên</label>
+          <select id="breakMin">
+            <option value="0">Không nghỉ</option>
+            <option value="3">3 phút</option>
+            <option value="5">5 phút</option>
+            <option value="10">10 phút</option>
+            <option value="15">15 phút</option>
+          </select>
+          <div class="status" data-i18n="settings.focus.hint">Bắt đầu / dừng bằng 🍅 trên menu chuột phải của em hoặc trên tray. Trong lúc tập trung em chỉ lên tiếng khi tới hạn chót.</div>
+        </div>
+      </div>
+
+      <div class="set-group" data-tab="wx">
+        <h3 data-sub="Hiệu ứng và dự báo" data-i18n-sub="settings.wx.sub" data-i18n="settings.wx.title">🌦 Thời tiết</h3>
+        <div class="set-field">
+          <label for="weatherMode" data-i18n="settings.wx.mode">Hiệu ứng thời tiết trên toàn màn hình</label>
+          <select id="weatherMode">
+            <option value="off" data-i18n="settings.off">Tắt</option>
+            <option value="manual" data-i18n="settings.wx.manual">Chọn hiệu ứng</option>
+            <option value="season" data-i18n="settings.wx.season">Theo mùa &amp; giờ</option>
+            <option value="live" data-i18n="settings.wx.live">Theo thời tiết thật</option>
+          </select>
+          <div class="status" id="weatherModeHint"></div>
+        </div>
+        <div class="row tight">
+          <div class="set-field">
+            <label for="weatherKind" data-i18n="settings.wx.kind">Hiệu ứng</label>
+            <select id="weatherKind">
+              <option value="rain" data-i18n="settings.wx.rain">🌧 Mưa</option>
+              <option value="snow" data-i18n="settings.wx.snow">❄️ Tuyết</option>
+              <option value="sakura" data-i18n="settings.wx.sakura">🌸 Hoa anh đào</option>
+              <option value="leaves" data-i18n="settings.wx.leaves">🍂 Lá bay</option>
+              <option value="fog" data-i18n="settings.wx.fog">🌫 Sương mù</option>
+              <option value="sun" data-i18n="settings.wx.sun">☀️ Nắng</option>
+              <option value="stars" data-i18n="settings.wx.stars">✨ Sao đêm</option>
+            </select>
+          </div>
+          <div class="set-field">
+            <label for="weatherIntensity" data-i18n="settings.wx.intensity">Cường độ</label>
+            <select id="weatherIntensity">
+              <option value="light" data-i18n="settings.wx.light">Nhẹ</option>
+              <option value="medium" data-i18n="settings.wx.medium">Vừa</option>
+              <option value="heavy" data-i18n="settings.wx.heavy">Dày</option>
+            </select>
+          </div>
+        </div>
+        <div class="row tight">
+          <button class="ghost" id="weatherOpen" data-i18n="settings.wx.open" type="button" style="flex:1;">☁️ Thẻ dự báo &amp; chọn thành phố</button>
+        </div>
+        <div class="set-toggle">
+          <label for="weatherLightning" data-i18n="settings.wx.lightning">Chớp khi có dông (thời tiết thật)</label>
+          <input type="checkbox" id="weatherLightning" />
+        </div>
+        <div class="set-toggle">
+          <label for="weatherTalk" data-i18n="settings.wx.talk">Em nói một câu khi thời tiết đổi</label>
+          <input type="checkbox" id="weatherTalk" />
+        </div>
+        <div class="set-toggle">
+          <label for="weatherBattery" data-i18n="settings.wx.battery">Dừng hiệu ứng khi máy chạy pin</label>
+          <input type="checkbox" id="weatherBattery" />
+        </div>
+        <div class="set-field">
+          <label for="weatherShortcut" data-i18n="settings.wx.shortcut">Phím tắt bật / tắt nhanh</label>
+          <input type="text" id="weatherShortcut" placeholder="Ctrl+Alt+W" spellcheck="false" />
+        </div>
+        <div class="status" id="weatherStatus" data-i18n="settings.wx.hint">Hiệu ứng không chặn chuột hay bàn phím, không vẽ đè lên bảng của em, và tự dừng khi bạn xem toàn màn hình, khoá máy hoặc rời máy. Bật / tắt nhanh bằng phím tắt, tray hoặc 💞 → 🌦 trên menu tròn.</div>
+      </div>
+
+      <div class="set-group" data-tab="widget">
         <h3 data-sub="Lịch, đồng hồ, thời tiết, thông số máy, website ghim trên màn hình" data-i18n-sub="settings.widget.sub" data-i18n="settings.widget.title">🧩 Widget</h3>
         <div class="set-toggle">
           <label for="wCalendar" data-i18n="settings.widget.calendar">📅 Lịch tháng (âm lịch, ngày lễ, hạn chót task)</label>
@@ -441,7 +443,7 @@
         </div>
       </div>
 
-      <div class="set-group">
+      <div class="set-group" data-tab="wall">
         <h3 data-sub="Ảnh, thư mục xoay vòng, Google Drive, video" data-i18n-sub="settings.wall.sub" data-i18n="settings.wall.title">🖼 Hình nền</h3>
         <div class="wall-now">
           <img id="wallPreview" alt="" hidden />
@@ -505,7 +507,56 @@
         <div class="status" id="wallStatus"></div>
       </div>
 
-      <div class="set-group">
+      <div class="set-group" data-tab="shot" data-sep>
+        <h3 data-sub="Khoanh vùng, vẽ chú thích, chép hoặc lưu (chỉ Windows)" data-i18n-sub="settings.shot.sub" data-i18n="settings.shot.title">📸 Chụp màn hình</h3>
+        <div class="set-field">
+          <label for="shotHotkey" data-i18n="settings.shot.hotkey">Phím tắt (trống = tắt)</label>
+          <input type="text" id="shotHotkey" placeholder="PrintScreen" spellcheck="false" />
+          <div class="status" id="shotStatus" data-i18n="settings.shot.hint">Bấm phím tắt, kéo chuột khoanh vùng, rồi Ctrl+C để chép hoặc Ctrl+S để lưu. Mặc định là phím Print Screen (PrintScreen); muốn phím khác thì gõ vd Ctrl+Alt+X. Ảnh chỉ nằm trên máy, trừ khi bạn dùng "Đọc bằng AI" bên dưới.</div>
+        </div>
+        <div class="set-field">
+          <label for="shotOcrLang" data-i18n="settings.shot.ocrLang">Ngôn ngữ đọc chữ trong ảnh (nút 🌐 / 📄)</label>
+          <select id="shotOcrLang">
+            <option value="" data-i18n="settings.shot.ocrAuto">Tự chọn trong các ngôn ngữ đã cài</option>
+          </select>
+          <div class="status" id="shotOcrHint"></div>
+        </div>
+        <div class="set-field">
+          <label for="shotOcrAi" data-i18n="settings.shot.ai">Đọc chữ bằng AI (nút 🌐 / 📄)</label>
+          <select id="shotOcrAi">
+            <option value="ask" data-i18n="settings.shot.aiAsk">Chỉ khi tôi chọn: bấm 🤖 trên thanh công cụ, hoặc bấm "Đọc bằng AI"</option>
+            <option value="always" data-i18n="settings.shot.aiAlways">Luôn dùng AI (mọi ngôn ngữ, không cần gói OCR)</option>
+            <option value="never" data-i18n="settings.shot.aiNever">Không bao giờ: ảnh không rời khỏi máy</option>
+          </select>
+          <div class="status" data-i18n="settings.shot.aiHint">AI đọc được mọi ngôn ngữ, kể cả khi Windows chưa cài gói OCR. Khi dùng, vùng ảnh bạn khoanh được gửi tới nhà cung cấp AI đang chọn ở mục 🤖 (tốn hạn mức / token). Vùng đã làm mờ bằng nút ▦ thì gửi đi vẫn mờ. Cần đã nhập key hoặc đã đăng nhập.</div>
+        </div>
+        <div class="set-field">
+          <button class="ghost" id="shotNow" type="button" data-i18n="settings.shot.now">Chụp ngay</button>
+        </div>
+      </div>
+
+      <div class="set-group" data-tab="launcher">
+        <h3 data-sub="Phím tắt mở ô tìm bookmark, !yt, !gh…" data-i18n-sub="settings.launcher.sub" data-i18n="settings.launcher.title">🔎 Ô mở nhanh</h3>
+        <div class="set-field">
+          <label for="launcherHotkey" data-i18n="settings.launcher.hotkey">Phím tắt (trống = tắt)</label>
+          <input type="text" id="launcherHotkey" placeholder="Ctrl+Alt+Space" spellcheck="false" />
+          <div class="status" id="launcherStatus" data-i18n="settings.launcher.hint">Gõ tên bookmark (tab 🔖 trong bảng Ghi chú), địa chỉ web, hoặc !yt / !gh / !g / !w / !map / !tr / !so / !npm + từ khoá.</div>
+        </div>
+        <div class="set-field">
+          <label for="searchEngine" data-i18n="settings.launcher.engine">Tìm mặc định bằng</label>
+          <select id="searchEngine">
+            <option value="google">Google</option>
+            <option value="duckduckgo">DuckDuckGo</option>
+            <option value="bing">Bing</option>
+          </select>
+        </div>
+        <div class="set-field">
+          <label for="customBangs" data-i18n="settings.launcher.bangs">Bang tự thêm (mỗi dòng: !tên URL có {q})</label>
+          <textarea id="customBangs" rows="3" spellcheck="false" placeholder="!docs https://example.com/search?q={q}"></textarea>
+        </div>
+      </div>
+
+      <div class="set-group" data-tab="mon">
         <h3 data-sub="Em báo khi website sập và khi chạy lại" data-i18n-sub="settings.mon.sub" data-i18n="settings.mon.title">🛰 Theo dõi website</h3>
         <div class="mon-list" id="monList"></div>
         <div class="set-field">
@@ -534,82 +585,7 @@
         </div>
       </div>
 
-      <div class="set-group">
-        <h3 data-sub="Khoanh vùng, vẽ chú thích, chép hoặc lưu (chỉ Windows)" data-i18n-sub="settings.shot.sub" data-i18n="settings.shot.title">📸 Chụp màn hình</h3>
-        <div class="set-field">
-          <label for="shotHotkey" data-i18n="settings.shot.hotkey">Phím tắt (trống = tắt)</label>
-          <input type="text" id="shotHotkey" placeholder="Ctrl+Alt+X" spellcheck="false" />
-          <div class="status" id="shotStatus" data-i18n="settings.shot.hint">Bấm phím tắt, kéo chuột khoanh vùng, rồi Ctrl+C để chép hoặc Ctrl+S để lưu. Gõ PrintScreen nếu muốn dùng phím Print Screen. Ảnh chỉ nằm trên máy, trừ khi bạn dùng "Đọc bằng AI" bên dưới.</div>
-        </div>
-        <div class="set-field">
-          <label for="shotOcrLang" data-i18n="settings.shot.ocrLang">Ngôn ngữ đọc chữ trong ảnh (nút 🌐 / 📄)</label>
-          <select id="shotOcrLang">
-            <option value="" data-i18n="settings.shot.ocrAuto">Tự chọn trong các ngôn ngữ đã cài</option>
-          </select>
-          <div class="status" id="shotOcrHint"></div>
-        </div>
-        <div class="set-field">
-          <label for="shotOcrAi" data-i18n="settings.shot.ai">Đọc chữ bằng AI (nút 🌐 / 📄)</label>
-          <select id="shotOcrAi">
-            <option value="ask" data-i18n="settings.shot.aiAsk">Chỉ khi tôi chọn: bấm 🤖 trên thanh công cụ, hoặc bấm "Đọc bằng AI"</option>
-            <option value="always" data-i18n="settings.shot.aiAlways">Luôn dùng AI (mọi ngôn ngữ, không cần gói OCR)</option>
-            <option value="never" data-i18n="settings.shot.aiNever">Không bao giờ: ảnh không rời khỏi máy</option>
-          </select>
-          <div class="status" data-i18n="settings.shot.aiHint">AI đọc được mọi ngôn ngữ, kể cả khi Windows chưa cài gói OCR. Khi dùng, vùng ảnh bạn khoanh được gửi tới nhà cung cấp AI đang chọn ở mục 🤖 (tốn hạn mức / token). Vùng đã làm mờ bằng nút ▦ thì gửi đi vẫn mờ. Cần đã nhập key hoặc đã đăng nhập.</div>
-        </div>
-        <div class="set-field">
-          <button class="ghost" id="shotNow" type="button" data-i18n="settings.shot.now">Chụp ngay</button>
-        </div>
-      </div>
-
-      <div class="set-group">
-        <h3 data-sub="Phím tắt mở ô tìm bookmark, !yt, !gh…" data-i18n-sub="settings.launcher.sub" data-i18n="settings.launcher.title">🔎 Ô mở nhanh</h3>
-        <div class="set-field">
-          <label for="launcherHotkey" data-i18n="settings.launcher.hotkey">Phím tắt (trống = tắt)</label>
-          <input type="text" id="launcherHotkey" placeholder="Ctrl+Alt+Space" spellcheck="false" />
-          <div class="status" id="launcherStatus" data-i18n="settings.launcher.hint">Gõ tên bookmark (tab 🔖 trong bảng Ghi chú), địa chỉ web, hoặc !yt / !gh / !g / !w / !map / !tr / !so / !npm + từ khoá.</div>
-        </div>
-        <div class="set-field">
-          <label for="searchEngine" data-i18n="settings.launcher.engine">Tìm mặc định bằng</label>
-          <select id="searchEngine">
-            <option value="google">Google</option>
-            <option value="duckduckgo">DuckDuckGo</option>
-            <option value="bing">Bing</option>
-          </select>
-        </div>
-        <div class="set-field">
-          <label for="customBangs" data-i18n="settings.launcher.bangs">Bang tự thêm (mỗi dòng: !tên URL có {q})</label>
-          <textarea id="customBangs" rows="3" spellcheck="false" placeholder="!docs https://example.com/search?q={q}"></textarea>
-        </div>
-      </div>
-
-      <div class="set-group">
-        <h3 data-sub="Phiên tập trung và giờ nghỉ" data-i18n-sub="settings.focus.sub" data-i18n="settings.focus.title">🍅 Tập trung</h3>
-        <div class="set-field">
-          <label for="focusMin" data-i18n="settings.focus.length">Mỗi phiên tập trung</label>
-          <select id="focusMin">
-            <option value="15">15 phút</option>
-            <option value="25">25 phút</option>
-            <option value="30">30 phút</option>
-            <option value="45">45 phút</option>
-            <option value="50">50 phút</option>
-            <option value="60">60 phút</option>
-          </select>
-        </div>
-        <div class="set-field">
-          <label for="breakMin" data-i18n="settings.focus.break">Nghỉ sau mỗi phiên</label>
-          <select id="breakMin">
-            <option value="0">Không nghỉ</option>
-            <option value="3">3 phút</option>
-            <option value="5">5 phút</option>
-            <option value="10">10 phút</option>
-            <option value="15">15 phút</option>
-          </select>
-          <div class="status" data-i18n="settings.focus.hint">Bắt đầu / dừng bằng 🍅 trên menu chuột phải của em hoặc trên tray. Trong lúc tập trung em chỉ lên tiếng khi tới hạn chót.</div>
-        </div>
-      </div>
-
-      <div class="set-group">
+      <div class="set-group" data-tab="pc">
         <h3 data-sub="Chào khi quay lại, cảnh báo máy nóng" data-i18n-sub="settings.pc.sub" data-i18n="settings.pc.title">🖥️ Nhận biết máy tính</h3>
         <div class="set-field">
           <label for="sleepyIdle" data-i18n="settings.pc.sleepy">Em ngủ gật khi bạn rời máy</label>
@@ -650,7 +626,7 @@
         <div class="status" data-i18n="settings.pc.privacy">Em chỉ đọc số liệu: bao lâu không có chuột/phím, có đang toàn màn hình không, % CPU / RAM, % pin, dung lượng ổ đĩa. Em không đọc tên cửa sổ hay nội dung màn hình. Tên ứng dụng chỉ được đọc khi bạn tự mở bảng "ngốn máy nhất" trên widget 📊 Thông số máy (để hiện ở đó) và khi bạn bôi đen chữ (để bông hoa chọn đúng phím chép): không lưu, không gửi đi. Tắt cảnh báo CPU / RAM thì em không đo CPU / RAM.</div>
       </div>
 
-      <div class="set-group">
+      <div class="set-group" data-tab="sys">
         <h3 data-sub="Khởi động, phím tắt, cập nhật" data-i18n-sub="settings.sys.sub" data-i18n="settings.sys.title">⚙️ Hệ thống</h3>
         <div class="set-toggle">
           <label for="autoFlower" data-i18n="settings.sys.autoFlower">Tự hiện bông hoa khi bôi đen</label>
@@ -699,183 +675,12 @@
       </div>
     </div>
 
-    <!-- Khe giữa để trống: cửa sổ pet Live2D thật được Rust dời vào đúng
-         chỗ này khi mở Cài đặt (xem windows.rs → dock_pet_to_settings). -->
-
-    <!-- ─── Cột phải: dịch + diện mạo ───────────────────────────────── -->
-    <div class="set-col set-col--right">
-      <div class="set-group">
-        <h3 data-sub="Tên và cách xưng hô" data-i18n-sub="settings.pal.sub" data-i18n="settings.pal.title">🌸 Bạn đồng hành</h3>
-        <div class="set-field">
-          <label for="petName" data-i18n="settings.pal.petName">Tên của em</label>
-          <input type="text" id="petName" data-i18n-placeholder="settings.pal.petNamePh" maxlength="20" placeholder="Chưa đặt tên" />
-        </div>
-        <div class="set-field">
-          <label for="messageLanguage" data-i18n="settings.pal.lang">Em nói bằng</label>
-          <select id="messageLanguage">
-            <option value="vi" data-i18n="settings.pal.langVi">Tiếng Việt</option>
-            <option value="ja" data-i18n="settings.pal.langJa">日本語 (tiếng Nhật)</option>
-            <option value="en" data-i18n="settings.pal.langEn">English (tiếng Anh)</option>
-          </select>
-          <div class="status" data-i18n="settings.pal.langHint">Câu nhắc, câu khen và câu trả lời chat theo ngôn ngữ này.</div>
-        </div>
-        <div class="set-field" id="viPairBlock">
-          <label for="viPair" data-i18n="settings.pal.viPair">Xưng hô</label>
-          <select id="viPair">
-            <option value="em|anh">em – anh</option>
-            <option value="em|chị">em – chị</option>
-            <option value="mình|bạn">mình – bạn</option>
-            <option value="tớ|cậu">tớ – cậu</option>
-            <option value="em|sếp">em – sếp</option>
-            <option value="custom" data-i18n="settings.pal.custom">Tự nhập…</option>
-          </select>
-          <div class="row tight" id="viCustom" style="display:none;">
-            <input type="text" id="viSelf" data-i18n-placeholder="settings.pal.viSelf" data-i18n-aria-label="settings.pal.viSelf" maxlength="12" placeholder="Em tự xưng" aria-label="Em tự xưng" />
-            <input type="text" id="viUser" data-i18n-placeholder="settings.pal.viUser" data-i18n-aria-label="settings.pal.viUser" maxlength="12" placeholder="Em gọi bạn là" aria-label="Em gọi bạn là" />
-          </div>
-        </div>
-        <div class="set-field">
-          <label for="userName" data-i18n="settings.pal.userName">Tên của bạn</label>
-          <input type="text" id="userName" data-i18n-placeholder="settings.pal.optional" maxlength="20" placeholder="Không bắt buộc" />
-        </div>
-        <div class="set-field">
-          <label for="bdayMonth" data-i18n="settings.pal.birthday">Sinh nhật của bạn</label>
-          <div class="row tight">
-            <select id="bdayDay" data-i18n-aria-label="settings.pal.bdayDay" aria-label="Ngày sinh"></select>
-            <select id="bdayMonth" data-i18n-aria-label="settings.pal.bdayMonth" aria-label="Tháng sinh"></select>
-          </div>
-          <div class="status" data-i18n="settings.pal.bdayHint">Không bắt buộc, chỉ ngày và tháng. Hôm đó em sẽ chúc mừng bạn 🎂</div>
-        </div>
-        <div class="set-field" id="jaHonorificBlock">
-          <label for="jaHonorific" data-i18n="settings.pal.jaHonorific">Gọi tên bằng tiếng Nhật</label>
-          <select id="jaHonorific">
-            <option value="さん">〜さん</option>
-            <option value="くん">〜くん</option>
-            <option value="ちゃん">〜ちゃん</option>
-            <option value="様">〜様</option>
-            <option value="" data-i18n="settings.pal.nameOnly">Chỉ gọi tên</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="set-group">
-        <h3 data-sub="Ngôn ngữ và ngữ cảnh dịch" data-i18n-sub="settings.tr.sub" data-i18n="settings.tr.title">🌐 Dịch thuật</h3>
-        <div class="set-field">
-          <label for="target" data-i18n="settings.tr.target">Ngôn ngữ dịch mặc định</label>
-          <select id="target">
-            <option value="vi" data-i18n="settings.tr.vi">Tiếng Việt</option>
-            <option value="en" data-i18n="settings.tr.en">Tiếng Anh</option>
-            <option value="ja" data-i18n="settings.tr.ja">Tiếng Nhật</option>
-          </select>
-        </div>
-        <div class="set-field">
-          <label for="targetAlt" data-i18n="settings.tr.alt">Đoạn đã là ngôn ngữ trên thì dịch sang</label>
-          <select id="targetAlt">
-            <option value="vi" data-i18n="settings.tr.vi">Tiếng Việt</option>
-            <option value="en" data-i18n="settings.tr.en">Tiếng Anh</option>
-            <option value="ja" data-i18n="settings.tr.ja">Tiếng Nhật</option>
-          </select>
-          <div class="status" data-i18n="settings.tr.altHint">Cho cửa sổ dịch nhanh (bông hoa, chữ trong ảnh chụp): AI tự nhận ra đoạn đã là ngôn ngữ dịch mặc định và dịch sang ngôn ngữ này, trong cùng một lượt gọi.</div>
-        </div>
-        <div class="set-field">
-          <label for="defaultContext" data-i18n="settings.tr.context">Ngữ cảnh dịch mặc định</label>
-          <select id="defaultContext">
-            <option value="" data-i18n="settings.tr.noContext">(Không dùng ngữ cảnh)</option>
-          </select>
-          <div class="status" data-i18n="settings.tr.contextHint">Dùng khi click nhanh bông hoa (dịch ngay).</div>
-        </div>
-        <div class="set-field">
-          <label for="newContext" data-i18n="settings.tr.contexts">Danh sách ngữ cảnh có sẵn</label>
-          <div id="contextList" style="display:flex; flex-direction:column; gap:4px;"></div>
-          <div class="row tight" style="margin-top:4px;">
-            <input type="text" id="newContext" data-i18n-placeholder="settings.tr.newPh" placeholder="Thêm ngữ cảnh mới..." />
-            <button class="ghost" id="addContext" data-i18n="settings.tr.add" style="flex:0 0 auto;" type="button">+ Thêm</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="set-group">
-        <h3 data-sub="Hiệu ứng và dự báo" data-i18n-sub="settings.wx.sub" data-i18n="settings.wx.title">🌦 Thời tiết</h3>
-        <div class="set-field">
-          <label for="weatherMode" data-i18n="settings.wx.mode">Hiệu ứng thời tiết trên toàn màn hình</label>
-          <select id="weatherMode">
-            <option value="off" data-i18n="settings.off">Tắt</option>
-            <option value="manual" data-i18n="settings.wx.manual">Chọn hiệu ứng</option>
-            <option value="season" data-i18n="settings.wx.season">Theo mùa &amp; giờ</option>
-            <option value="live" data-i18n="settings.wx.live">Theo thời tiết thật</option>
-          </select>
-          <div class="status" id="weatherModeHint"></div>
-        </div>
-        <div class="row tight">
-          <div class="set-field">
-            <label for="weatherKind" data-i18n="settings.wx.kind">Hiệu ứng</label>
-            <select id="weatherKind">
-              <option value="rain" data-i18n="settings.wx.rain">🌧 Mưa</option>
-              <option value="snow" data-i18n="settings.wx.snow">❄️ Tuyết</option>
-              <option value="sakura" data-i18n="settings.wx.sakura">🌸 Hoa anh đào</option>
-              <option value="leaves" data-i18n="settings.wx.leaves">🍂 Lá bay</option>
-              <option value="fog" data-i18n="settings.wx.fog">🌫 Sương mù</option>
-              <option value="sun" data-i18n="settings.wx.sun">☀️ Nắng</option>
-              <option value="stars" data-i18n="settings.wx.stars">✨ Sao đêm</option>
-            </select>
-          </div>
-          <div class="set-field">
-            <label for="weatherIntensity" data-i18n="settings.wx.intensity">Cường độ</label>
-            <select id="weatherIntensity">
-              <option value="light" data-i18n="settings.wx.light">Nhẹ</option>
-              <option value="medium" data-i18n="settings.wx.medium">Vừa</option>
-              <option value="heavy" data-i18n="settings.wx.heavy">Dày</option>
-            </select>
-          </div>
-        </div>
-        <div class="row tight">
-          <button class="ghost" id="weatherOpen" data-i18n="settings.wx.open" type="button" style="flex:1;">☁️ Thẻ dự báo &amp; chọn thành phố</button>
-        </div>
-        <div class="set-toggle">
-          <label for="weatherLightning" data-i18n="settings.wx.lightning">Chớp khi có dông (thời tiết thật)</label>
-          <input type="checkbox" id="weatherLightning" />
-        </div>
-        <div class="set-toggle">
-          <label for="weatherTalk" data-i18n="settings.wx.talk">Em nói một câu khi thời tiết đổi</label>
-          <input type="checkbox" id="weatherTalk" />
-        </div>
-        <div class="set-toggle">
-          <label for="weatherBattery" data-i18n="settings.wx.battery">Dừng hiệu ứng khi máy chạy pin</label>
-          <input type="checkbox" id="weatherBattery" />
-        </div>
-        <div class="set-field">
-          <label for="weatherShortcut" data-i18n="settings.wx.shortcut">Phím tắt bật / tắt nhanh</label>
-          <input type="text" id="weatherShortcut" placeholder="Ctrl+Alt+W" spellcheck="false" />
-        </div>
-        <div class="status" id="weatherStatus" data-i18n="settings.wx.hint">Hiệu ứng không chặn chuột hay bàn phím, không vẽ đè lên bảng của em, và tự dừng khi bạn xem toàn màn hình, khoá máy hoặc rời máy. Bật / tắt nhanh bằng phím tắt, tray hoặc 💞 → 🌦 trên menu tròn.</div>
-      </div>
-
-      <div class="set-group">
-        <h3 data-sub="Nhân vật, bộ sưu tập, model" data-i18n-sub="settings.look.sub" data-i18n="settings.look.title">🎨 Diện mạo</h3>
-        <div class="set-toggle set-toggle--premium">
-          <label for="sideGirls">
-            <span class="premium-title">🌸 Bunny Lounge</span>
-            <span class="premium-sub" data-i18n="settings.look.bunnySub">Các cô nàng tựa bên khung Cài đặt, Công việc, Trợ lý văn bản, Thời tiết &amp; Mini Games</span>
-          </label>
-          <input type="checkbox" id="sideGirls" />
-        </div>
-        <div class="set-field">
-          <div class="row tight">
-            <button class="ghost" id="openCollection" data-i18n="settings.look.collection" type="button" style="flex:1;">🍬 Bộ sưu tập: skin widget, hiệu ứng, bộ nhân vật</button>
-          </div>
-          <div class="status" data-i18n="settings.look.candyHint">Kẹo kiếm được từ việc đã xong, phiên Tập trung, chat, vuốt đầu, thắng game. Đổi kẹo lấy đồ trang trí; không mua bằng tiền thật.</div>
-        </div>
-        <div class="set-field">
-          <label for="addModelFolder" data-i18n="settings.look.models">Model Live2D tự thêm</label>
-          <div id="customModelList" style="display:flex; flex-direction:column; gap:4px;"></div>
-          <button class="ghost" id="addModelFolder" data-i18n="settings.look.pickFolder" type="button" style="margin-top:4px;">📁 Chọn thư mục model...</button>
-          <div class="status" id="modelFolderStatus"></div>
-          <div class="status"><span data-i18n="settings.look.folderHintA">Chọn thư mục chứa file </span><b>*.model3.json</b><span data-i18n="settings.look.folderHintB">. Sau khi thêm, chọn model trong menu chuột phải → Diện mạo.</span></div>
-        </div>
-      </div>
-    </div>
+    <!-- Để trống: Rust dời cửa sổ pet thật vào đúng dải này khi mở Cài đặt
+         (windows.rs → settings_pet_rect, bề rộng khớp --stage trong settings.css). -->
+    <div class="set-stage" aria-hidden="true"></div>
   </div>
 
+  <div class="set-win" aria-hidden="true"></div>
   <div class="set-foot">
     <div class="status" id="status"></div>
     <button class="action" id="saveBtn" data-i18n="settings.save">Lưu cài đặt</button>
@@ -890,6 +695,7 @@
   <script src="js/flower-apps.js"></script>
   <script src="js/wallpaper-art.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/settings-nav.js"></script>
   <script src="js/settings-wallpaper.js"></script>
 </body>
 </html>

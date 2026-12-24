@@ -84,7 +84,7 @@ duyệt, Word…).
   chép ở Cài đặt → *⚙️ Hệ thống* → *Cách chép theo từng app*.
   Gõ câu trả lời bằng tiếng Việt trong khung chat, bôi đen, dịch, rồi bấm 🔁 **Thay**: bản dịch
   đè luôn lên đoạn đang bôi đen, khỏi phải chép rồi dán (Windows).
-- **📸 Chụp màn hình (Windows)** — bấm **Ctrl+Alt+X** (hoặc khay → *📸 Chụp màn hình*, hoặc menu
+- **📸 Chụp màn hình (Windows)** — bấm **Print Screen** (hoặc khay → *📸 Chụp màn hình*, hoặc menu
   tròn của pet → 🧩 → 📸): màn hình đang chứa con trỏ đứng hình, kéo chuột khoanh vùng, chỉnh
   bằng các tay nắm, vẽ chú thích (bút, đường thẳng, mũi tên, khung chữ nhật, bút dạ quang, chữ, ① đánh số bước, ▦ làm mờ vùng nhạy cảm, 6 màu, hoàn tác; lăn chuột để đổi độ dày nét), rồi
   **Ctrl+C** để chép ảnh hoặc **Ctrl+S** để lưu PNG. 🌐 dịch chữ trong vùng chọn, 📄 chép chữ
@@ -256,7 +256,7 @@ duyệt, Word…).
 - **Ngữ cảnh dịch** — danh sách ngữ cảnh có sẵn trong Cài đặt (vd: "chat công việc
   trang trọng") để dịch nhanh đúng giọng điệu. Chọn một cái mặc định hoặc không.
 - **Pet vào đứng giữa bảng** — mở Cài đặt hoặc Tasks thì pet tự dời vào khoảng
-  giữa hai cột (click xuyên qua được nên không vướng tay), đóng hoặc thu nhỏ bảng
+  chừa riêng cho pet (click xuyên qua được nên không vướng tay), đóng hoặc thu nhỏ bảng
   thì pet quay về đúng chỗ cũ.
 - **👻 Click-through** — khay hệ thống → *🖱️ Bật click-through*: bấm, cuộn, kéo đều
   xuyên qua pet xuống app phía sau. Rê chuột vào thì pet mờ gần hết để đọc được chữ

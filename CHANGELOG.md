@@ -6,6 +6,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.13] - 2026-12-24
+
+### Changed
+- **Settings is readable again: a menu on the left, one group at a time.** The 14 groups used to
+  be squeezed into two narrow columns, and with a Bunny Lounge set on, the corner artwork and the
+  girl at the edge were drawn over the text. Settings now has a group menu on the left, one wide
+  column with larger, higher-contrast text on a solid background, and on / off switches instead
+  of small checkboxes. The pet and the artwork have their own strip on the right, and the girl
+  stands right behind the window's edge, so she never covers the menu. The Snow look has ice
+  frames around the window and the cards, crystal buttons, snow hills and more frost. All three
+  themed looks (Snow, Gothic Lolita, Fox) and the default one use the same layout. Settings opens
+  on the group you used last; in a narrow window the menu shrinks to icons.
+- **Screenshot tool: two toolbars, and arrows that look like arrows.** The drawing tools, colours
+  and undo are now a column beside the selection; read text, pin, copy and save are a row below it.
+  The arrow has a clear icon and a larger, sharp head, also with thin lines. Messages no longer
+  cover the toolbars.
+- **Print Screen now takes a screenshot.** It replaces Ctrl+Alt+X as the default shortcut, also for
+  people who never changed the old one; a shortcut you chose yourself is kept. If Windows still
+  gives the key to Snipping Tool, Settings says so and where to turn that off.
+- **The screenshot overlay appears almost at once.** It used to take about half a second and then
+  zoom in; now the screen dims in one step about a tenth of a second after the key. The overlay
+  waits in the background while the shortcut is on (turn the shortcut off to free that memory).
+
 ## [0.12.12] - 2026-12-18
 
 ### Fixed
@@ -1330,6 +1353,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   providers, and a customizable capture hotkey.
 - Landing page published to GitHub Pages.
 
+[0.12.13]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.13
 [0.12.12]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.12
 [0.12.11]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.11
 [0.12.10]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.10

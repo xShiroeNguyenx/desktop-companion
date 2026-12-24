@@ -564,10 +564,26 @@ fn tasks_path(app: &AppHandle) -> Option<PathBuf> {
     Some(config_dir(app)?.join("tasks.json"))
 }
 
+/// Dấu trong settings.json: file đã qua lần đổi phím chụp mặc định sang Print Screen.
+const PRTSC_MARK: &str = "shot_hotkey_prtsc";
+
+/// Đọc settings.json. File ghi bởi bản cũ (chưa có dấu) mà phím chụp vẫn là mặc định cũ thì
+/// chuyển sang mặc định mới; phím tự chọn hoặc đã tắt thì giữ. Có dấu rồi thì ai đặt lại
+/// Ctrl+Alt+X cũng được tôn trọng.
+fn parse_settings(raw: &str) -> Option<Settings> {
+    let value: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let marked = value.get(PRTSC_MARK).is_some();
+    let mut s: Settings = serde_json::from_value(value).ok()?;
+    if !marked && s.shot_hotkey.eq_ignore_ascii_case(crate::shot::OLD_DEFAULT_HOTKEY) {
+        s.shot_hotkey = default_shot_hotkey();
+    }
+    Some(s)
+}
+
 pub fn load_settings(app: &AppHandle) -> Settings {
     let mut s: Settings = settings_path(app)
         .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .and_then(|raw| parse_settings(&raw))
         .unwrap_or_default();
     // Trong file chỉ còn key ở bản cũ (hoặc két không nhận): secrets chuyển / giữ.
     s.api_key = crate::secrets::get("api_key", &s.api_key).value;
@@ -580,6 +596,7 @@ pub fn save_settings(app: &AppHandle, settings: &Settings) -> Result<(), String>
     let mut value = serde_json::to_value(settings).map_err(|e| e.to_string())?;
     // Key két không nhận: ghi lại chỗ cũ, bỏ đi thì người dùng mất key.
     if let Some(obj) = value.as_object_mut() {
+        obj.insert(PRTSC_MARK.into(), true.into());
         for (field, key) in crate::secrets::plaintext_fallback() {
             obj.insert(field.to_string(), key.into());
         }
@@ -1007,6 +1024,23 @@ mod tests {
 
     fn patch(v: serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
         v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn old_default_screenshot_key_moves_to_print_screen_once() {
+        let key = |hotkey: &str, marked: bool| {
+            let mut v = serde_json::to_value(Settings::default()).unwrap();
+            v["shot_hotkey"] = hotkey.into();
+            if marked {
+                v[PRTSC_MARK] = true.into();
+            }
+            parse_settings(&v.to_string()).unwrap().shot_hotkey
+        };
+        assert_eq!(key("Ctrl+Alt+X", false), "PrintScreen");
+        assert_eq!(key("Ctrl+Alt+X", true), "Ctrl+Alt+X", "người dùng tự đặt lại thì giữ");
+        assert_eq!(key("Ctrl+Shift+4", false), "Ctrl+Shift+4");
+        assert_eq!(key("", false), "", "đã tắt thì vẫn tắt");
+        assert_eq!(Settings::default().shot_hotkey, "PrintScreen");
     }
 
     #[test]

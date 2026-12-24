@@ -792,6 +792,9 @@
       if (st) {
         $('shotStatus').className = 'status err';
         $('shotStatus').textContent = st;
+      } else if ($('shotStatus').classList.contains('err')) {
+        $('shotStatus').className = 'status'; // vừa sửa xong: trả lại chữ hướng dẫn
+        $('shotStatus').textContent = window.I18n.t('settings.shot.hint');
       }
     } catch (_) { /* giữ chữ hướng dẫn */ }
   }
@@ -936,7 +939,7 @@
       $('lowWarn').checked = s.low_warn !== false;
       $('monInterval').value = String(s.monitor_interval_min || 5);
       $('launcherHotkey').value = s.launcher_hotkey ?? 'Ctrl+Alt+Space';
-      $('shotHotkey').value = s.shot_hotkey ?? 'Ctrl+Alt+X';
+      $('shotHotkey').value = s.shot_hotkey ?? 'PrintScreen';
       loadOcrLangs(s.shot_ocr_lang || '');
       $('shotOcrAi').value = ['always', 'never'].includes(s.shot_ocr_ai) ? s.shot_ocr_ai : 'ask';
       $('searchEngine').value = s.search_engine || 'google';

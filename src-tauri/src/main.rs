@@ -874,6 +874,7 @@ fn main() {
             commands::shot_start,
             commands::shot_frame,
             commands::shot_ready,
+            commands::shot_reveal,
             commands::shot_close,
             commands::shot_copy,
             commands::shot_save,
@@ -1017,6 +1018,8 @@ fn main() {
             note_pins::restore_all(&app_handle);
             // 📌 Ảnh chụp màn hình đang ghim cũng hiện lại đúng chỗ (shot.rs).
             shot::restore_pins(&app_handle);
+            // 📸 Lớp phủ chụp màn hình chờ sẵn (ẩn), bấm phím là hiện ngay.
+            shot::warm(&app_handle);
             // Widget Thông số máy: chỉ đo khi đang hiện.
             sysmon_pin::start(app_handle.clone());
             // 🐠 Bể cá: chỉ hỏi trạng thái máy khi widget đang hiện.

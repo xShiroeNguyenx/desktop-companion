@@ -1,6 +1,6 @@
 [package]
 name = "desktop-companion"
-version = "0.12.12"
+version = "0.12.13"
 edition = "2021"
 description = "Standalone Live2D desktop pet"
 license = "MIT"
@@ -75,6 +75,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_ProcessStatus",
     # 📸 Chụp màn hình (shot.rs): BitBlt + GetDIBits.
     "Win32_Graphics_Gdi",
+    # Hiện lớp phủ chụp màn hình không nháy, không hiệu ứng (shot.rs).
+    "Win32_Graphics_Dwm",
+    # Phím Print Screen có đang để cho Snipping Tool không (shot.rs): chỉ đọc registry.
+    "Win32_System_Registry",
 ] }
 # WinRT SpeechSynthesizer (giọng có sẵn của Windows, kể cả giọng OneCore).
 # Toast bấm được (notify.rs): plugin thông báo không báo sự kiện bấm. Cùng bản

@@ -2215,14 +2215,14 @@ khoanh vùng → vẽ chú thích → chép / lưu" ngay trong app, làm hai đ�
   sẵn khoảng nửa giây, nhưng ảnh vẫn là đúng khoảnh khắc bấm phím vì chụp **trước** khi dựng.
 - **Chỉ Windows.** macOS cần quyền Ghi màn hình và chưa có máy thử: phím tắt không đăng ký, mục
   menu ẩn, Cài đặt ghi rõ "chỉ Windows".
-- **Phím mặc định không giẫm lên app khác:** `Ctrl+Alt+X` (KHÔNG dùng `Ctrl+Alt+A`: đó là phím chụp của Zalo, Zalo chạy trước thì giữ mất phím và người dùng tưởng công cụ của mình hỏng), đổi được trong Cài đặt (gõ
+- **Phím mặc định:** `PrintScreen` từ v0.12.13 (ai còn để `Ctrl+Alt+X` thì tự chuyển một lần; Windows đang dành phím cho Snipping Tool thì Cài đặt báo). Trước đó là `Ctrl+Alt+X` (KHÔNG dùng `Ctrl+Alt+A`: đó là phím chụp của Zalo, Zalo chạy trước thì giữ mất phím và người dùng tưởng công cụ của mình hỏng), đổi được trong Cài đặt (gõ
   `PrintScreen` nếu muốn giống Lightshot; trống = tắt). Đăng ký thất bại thì Cài đặt báo, không im lặng.
 - **Logic tính toán là hàm thuần có test** (`app/js/shot-core.js`, phần thuần của `shot.rs`);
   `shot.js` chỉ nối sự kiện chuột / phím với canvas.
 
 ### 20.2 Người dùng thấy gì (đợt 1)
 
-1. Bấm `Ctrl+Alt+X`, hoặc khay → *📸 Chụp màn hình*, hoặc menu tròn của pet → 🧩 Tiện ích → 📸.
+1. Bấm `PrintScreen`, hoặc khay → *📸 Chụp màn hình*, hoặc menu tròn của pet → 🧩 Tiện ích → 📸.
 2. Màn hình **đang chứa con trỏ** đứng hình và tối đi. Kéo chuột để khoanh vùng: vùng chọn sáng
    lên, có nhãn kích thước `rộng × cao` (pixel thật).
 3. Chỉnh vùng: kéo 8 tay nắm để đổi cỡ, kéo bên trong để dời, kéo ra ngoài vùng để khoanh lại.
@@ -2244,26 +2244,28 @@ khoanh vắt qua hai màn hình; không chụp con trỏ chuột; chữ chú th�
 phím tắt / khay / menu pet
         │
         ▼
-shot::start ──(luồng riêng)── GDI BitBlt màn hình có con trỏ ──► FRAME (BMP 32-bit trong RAM)
+shot::start ──(luồng riêng)── GDI BitBlt màn hình có con trỏ ──► FRAME (BMP 24-bit trong RAM)
         │
         ▼
-dựng cửa sổ "shot" (ẩn, không viền, luôn nổi, phủ kín màn hình đó)
-        │   invoke shot_frame → byte thô của BMP → Blob → <img src="blob:…">
+lấy cửa sổ "shot" dựng sẵn (shot::warm; trong suốt, không viền, luôn nổi), đặt phủ kín màn
+hình đó, hiện nhưng còn "che" (DWM cloak), phát "shot-go" kèm cỡ ảnh
+        │
         ▼
-shot.js: ảnh nạp xong → invoke shot_ready → Rust hiện + focus cửa sổ
+shot.js: vẽ lớp tối → shot_ready (focus) → vẽ xong → shot_reveal (lên trên cùng + bỏ che)
+        │   rồi mới invoke shot_frame → byte thô của BMP → Blob → <img src="blob:…"> nằm dưới
         │
    kéo vùng / vẽ   (shot-core.js: hình học thuần)
         │
         ├─ 📋 canvas (vùng cắt + nét vẽ) → PNG base64 → shot_copy → giải PNG → arboard::set_image → đọc lại kiểm cỡ
         ├─ 💾 PNG base64 → shot_save → hộp Lưu file (cha = cửa sổ shot) → ghi file
-        └─ ✕ / Esc → shot_close → huỷ cửa sổ, xoá FRAME
+        └─ ✕ / Esc → shot_close → ẩn cửa sổ, xoá FRAME, nạp lại trang để chờ lần sau
 ```
 
 - **`src-tauri/src/shot.rs`** (mới)
   - Phím tắt: `register` / `status` / `is_shortcut` theo đúng khuôn `launcher.rs`; `main.rs`
     gọi lại `shot::register` sau `unregister_all` của phím bắt chữ.
   - `start(app, delay_ms)`: bỏ qua nếu đang chụp (`ACTIVE`); mở từ menu thì chờ 250 ms cho menu
-    kịp đóng. Chụp bằng GDI (`BitBlt` + `GetDIBits` 32-bit top-down), ép byte alpha = 255, ghép
+    kịp đóng. Chụp bằng GDI (`BitBlt` + `GetDIBits` 24-bit top-down, không có byte alpha), ghép
     header BMP: WebView2 đọc BMP trực tiếp nên **không cần thêm crate mã hoá ảnh**.
   - `take_frame` (lệnh `shot_frame`): trả khung hình dạng byte thô qua IPC, **một lần**, rồi
     bỏ khỏi RAM phía Rust. Không dùng giao thức riêng kiểu `wallmedia://`: ảnh từ nguồn khác
@@ -2273,8 +2275,12 @@ shot.js: ảnh nạp xong → invoke shot_ready → Rust hiện + focus cửa s�
   - `copy(png)`: `tauri::image::Image::from_bytes` (đã có sẵn nhờ feature `image-png`) → RGBA →
     `arboard::set_image`, rồi **đọc lại** clipboard kiểm rộng × cao (arboard nuốt lỗi).
   - `save(png)`: `tauri-plugin-dialog` (đã có) `blocking_save_file`, ghi file, trả đường dẫn.
-  - `close`: ẩn ngay, huỷ cửa sổ ở luồng riêng (huỷ trên main thread làm treo WebView2), xoá `FRAME`.
-  - Hàm thuần có test: `bmp_header`, `opaque` (ép alpha), `png_from_data_url` (kiểm tiền tố,
+  - `close`: ẩn ngay, xoá `FRAME`, nạp lại trang. Trang hỏng hoặc đã tắt phím tắt thì huỷ cửa
+    sổ ở luồng riêng (huỷ trên main thread làm treo WebView2).
+  - **Độ trễ** (đo trên màn 1920×1080, từ lúc gọi `start` tới khi màn hình đổi): dựng cửa sổ lúc
+    bấm phím ~440–480 ms + ~90 ms hiệu ứng phóng to; dựng sẵn + lớp tối trước ảnh ~90–180 ms,
+    một bước. Nền trang phải trong suốt: để đen thì thỉnh thoảng lọt một khung đen.
+  - Hàm thuần có test: `bmp_header`, `bmp_stride`, `png_from_data_url` (kiểm tiền tố,
     chữ ký PNG, trần 60 MB), `monitor_at` (màn hình chứa điểm, rơi về màn đầu), `safe_name`.
     Test `live_capture_fills_a_bmp_of_the_right_size` (`--ignored`) chụp thật 200×100 pixel.
 - **`app/shot.html` + `app/js/shot.js`** (mới): `<img>` nền + một `<canvas>` phủ (vẽ lớp tối có
@@ -2285,9 +2291,9 @@ shot.js: ảnh nạp xong → invoke shot_ready → Rust hiện + focus cửa s�
   trong / ngoài), `dragRect` (dời + đổi cỡ, kẹp trong ảnh, lật khi kéo qua cạnh đối diện),
   `toolbarPos`, `arrowHead`, `fileName`, `cursorFor`. Thêm `Ctrl+A` = chọn cả màn hình.
 - **Nối dây**
-  - `store.rs`: `shot_hotkey` (mặc định `Ctrl+Alt+X`). `commands.rs`: `settings_set` đăng ký
+  - `store.rs`: `shot_hotkey` (mặc định `PrintScreen`). `commands.rs`: `settings_set` đăng ký
     lại + trả lỗi nếu phím không nhận; lệnh `shot_start` (nút "Chụp ngay" ở Cài đặt),
-    `shot_frame`, `shot_ready`, `shot_copy`, `shot_save`, `shot_close`, `shot_status`.
+    `shot_frame`, `shot_ready`, `shot_reveal`, `shot_copy`, `shot_save`, `shot_close`, `shot_status`.
   - `selection.rs`: hook chuột **không** xếp hàng bắt chữ khi `shot::active()`; nếu không, cú
     kéo khoanh vùng bị coi là bôi đen và app tự gửi Ctrl+C vào lớp phủ (= chép rồi đóng ngay).
   - `main.rs`: handler phím tắt, mục khay, lệnh pet `openShot`, nhánh `CloseRequested` riêng

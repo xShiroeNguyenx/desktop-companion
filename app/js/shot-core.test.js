@@ -80,6 +80,41 @@ test('toolbarPos: dưới vùng chọn, hết chỗ thì lên trên, hết nữa
   assert.deepEqual(S.toolbarPos({ x: 10, y: 100, w: 50, h: 50 }, tb, W, H, 8), { x: 0, y: 158 });
 });
 
+test('sidebarPos: cột đứng bên phải, hết chỗ thì sang trái / vào trong, không đè thanh ngang', () => {
+  const tb = { w: 270, h: 40 };
+  const v = { w: 40, h: 370 };
+  const place = (r) => {
+    const bar = { ...S.toolbarPos(r, tb, W, H, 8), ...tb };
+    return { bar, pos: S.sidebarPos(r, v, bar, W, H, 8) };
+  };
+  // Còn chỗ: bên phải, đáy trùng đáy vùng chọn.
+  assert.deepEqual(place({ x: 500, y: 200, w: 600, h: 400 }).pos, { x: 1108, y: 230 });
+  // Sát mép phải: sang trái.
+  assert.deepEqual(place({ x: 900, y: 200, w: W - 900, h: 400 }).pos, { x: 852, y: 230 });
+  // Mọi vị trí / cỡ vùng chọn: luôn trong màn hình và không đè thanh ngang.
+  const xs = [0, 10, 200, 900, 1700, 1900];
+  const ys = [0, 10, 300, 700, 1000, 1060];
+  const ws = [8, 60, 300, 1000, W];
+  const hs = [8, 60, 300, 900, H];
+  for (const x of xs) for (const y of ys) for (const w of ws) for (const h of hs) {
+    const r = { x, y, w: Math.min(w, W - x), h: Math.min(h, H - y) };
+    const { bar, pos } = place(r);
+    const at = JSON.stringify({ r, bar, pos });
+    assert.ok(pos.x >= 0 && pos.y >= 0 && pos.x + v.w <= W && pos.y + v.h <= H, 'tràn màn hình ' + at);
+    const hit = pos.x < bar.x + bar.w && bar.x < pos.x + v.w && pos.y < bar.y + bar.h && bar.y < pos.y + v.h;
+    assert.ok(!hit, 'đè thanh ngang ' + at);
+  }
+});
+
+test('arrowShape: đầu to hơn nét, thân dừng trong lòng đầu, mũi tên ngắn thì đầu co lại', () => {
+  assert.equal(S.arrowShape(5, 5, 5, 5, 3, 1), null);
+  const a = S.arrowShape(0, 0, 200, 0, 3, 1);
+  assert.ok(Math.abs(a.head[0][1] - a.head[1][1]) >= 3 * 5, 'bề ngang đầu gấp nhiều lần nét');
+  assert.ok(a.neck[0] > a.head[0][0] && a.neck[0] < 200, 'thân nối liền đầu, không lòi khỏi mũi');
+  const small = S.arrowShape(0, 0, 10, 0, 16, 1);
+  assert.ok(small.head[0][0] >= 0 && small.neck[0] >= 0, 'đầu không dài hơn cả mũi tên');
+});
+
 test('arrowHead: hai cánh đối xứng qua thân mũi tên', () => {
   assert.equal(S.arrowHead(10, 10, 10, 10, 12), null);
   const [a, b] = S.arrowHead(0, 0, 100, 0, 20);

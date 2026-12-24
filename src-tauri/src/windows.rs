@@ -519,10 +519,10 @@ fn ensure(app: &AppHandle, label: &str) -> Option<(tauri::WebviewWindow, bool)> 
         "mines" => overlay(app, label, "mines.html", "Gỡ mìn", MINES_W, MINES_H),
         // Cùng khổ với Oẳn tù tì: merge.html vẽ 900×560, zoom 0.72.
         "merge" => overlay(app, label, "merge.html", "Ghép Miu", GAME_W, GAME_H),
-        // Rộng để chứa 2 cột ôm lấy pet ở giữa; hẹp hơn 560px thì CSS tự bỏ
-        // pet và cho 2 cột chia đôi.
-        "settings" => framed(app, label, "settings.html", "Cài đặt", 880.0, 600.0)
-            .min_inner_size(420.0, 420.0)
+        // Menu nhóm | nội dung | dải pet (settings.css); hẹp hơn 760px thì menu
+        // còn biểu tượng.
+        "settings" => framed(app, label, "settings.html", "Cài đặt", 940.0, 640.0)
+            .min_inner_size(560.0, 420.0)
             .resizable(true),
         // Rộng để chứa 2 cột (chưa làm | đã làm) ôm lấy pet ở giữa.
         "tasks" => framed(app, label, "tasks.html", "Công việc (Tasks)", 820.0, 580.0)
@@ -820,7 +820,22 @@ fn pet_host() -> String {
 // Tỉ lệ cửa sổ pet (300x420 mặc định) — giữ nguyên khi thu nhỏ lúc dock.
 const PET_ASPECT: f64 = 300.0 / 420.0;
 
-/// Đặt pet vào khoảng chừa sẵn giữa bảng đang giữ nó (căn đáy, như đứng trên
+/// Bề rộng dải pet bên phải bảng Cài đặt (logical px): `--stage` trong
+/// app/settings.css, sửa một bên thì sửa cả bên kia.
+fn settings_stage_width(win_w: f64) -> f64 {
+    (win_w * 0.22).clamp(140.0, 210.0)
+}
+
+/// Pet trong bảng Cài đặt: (x tính từ mép trái vùng nội dung, rộng, cao), logical
+/// px. Nằm trọn trong dải pet nên không che chữ.
+fn settings_pet_rect(win_w: f64, avail_h: f64) -> (f64, f64, f64) {
+    let stage = settings_stage_width(win_w);
+    let h = avail_h.min(stage / PET_ASPECT);
+    let w = h * PET_ASPECT;
+    (win_w - stage + (stage - w) / 2.0, w, h)
+}
+
+/// Đặt pet vào khoảng chừa sẵn trong bảng đang giữ nó (căn đáy, như đứng trên
 /// sàn bảng). Pet được thu cho vừa khe — cửa sổ pet mặc định rộng 300px, trong
 /// khi khe chỉ ~150px, để nguyên thì nó tràn ra che mất nội dung hai bên.
 fn position_pet_in_host(app: &AppHandle) {
@@ -834,43 +849,43 @@ fn position_pet_in_host(app: &AppHandle) {
     ) else {
         return;
     };
-    let (Ok(spos), Ok(ssize)) = (set.outer_position(), set.inner_size()) else {
+    // Cài đặt: tính từ vùng nội dung (dưới thanh tiêu đề) cho khớp dải pet trong CSS.
+    let origin = if host == "settings" { set.inner_position() } else { set.outer_position() };
+    let (Ok(spos), Ok(ssize)) = (origin, set.inner_size()) else {
         return;
     };
     let scale = set.scale_factor().unwrap_or(1.0);
 
-    // Khe giữa theo logical px, khớp với CSS của từng bảng:
-    //   settings.html: clamp(120px, 20%, 190px), 2 cột lấn lên rìa 20px/bên
-    //   tasks.html:    clamp(110px, 22%, 170px), 2 cột lấn lên rìa 20px/bên
     let win_w_logical = ssize.width as f64 / scale;
-    let gap_logical = if host == "tasks" {
-        (win_w_logical * 0.22).clamp(110.0, 170.0) + 40.0
-    } else {
-        (win_w_logical * 0.20).clamp(120.0, 190.0) + 40.0
-    };
 
     // Cao: chừa phần đầu (tiêu đề) và chân của bảng.
     let win_h_logical = ssize.height as f64 / scale;
     let avail_h = (win_h_logical - 96.0).max(120.0);
 
     // Vừa khe theo cả 2 chiều, giữ tỉ lệ.
-    let h = avail_h.min(gap_logical / PET_ASPECT);
-    let w = h * PET_ASPECT;
+    let (left, w, h) = if host == "settings" {
+        settings_pet_rect(win_w_logical, avail_h)
+    } else {
+        // tasks.html: khe giữa clamp(110px, 22%, 170px), 2 cột lấn lên rìa 20px/bên.
+        let gap = (win_w_logical * 0.22).clamp(110.0, 170.0) + 40.0;
+        let h = avail_h.min(gap / PET_ASPECT);
+        let w = h * PET_ASPECT;
+        ((win_w_logical - w) / 2.0, w, h)
+    };
     let _ = pet.set_size(tauri::LogicalSize::new(w, h));
 
-    let pw = (w * scale) as i32;
     let ph = (h * scale) as i32;
-    // Giữa theo chiều ngang, đáy pet cách đáy bảng một khoảng cho nút Lưu.
-    let x = spos.x + (ssize.width as i32 - pw) / 2;
-    let y = spos.y + ssize.height as i32 - ph - (56.0 * scale) as i32;
+    // Đáy pet cách đáy bảng một khoảng cho nút Lưu.
+    let x = spos.x + (left * scale) as i32;
+    let y = spos.y + ssize.height as i32 - ph - (60.0 * scale) as i32;
     dbg_log(&format!(
-        "[windows] dock pos: {host}=({},{}) {}x{} gap={gap_logical:.0} pet={w:.0}x{h:.0} -> ({x},{y})",
+        "[windows] dock pos: {host}=({},{}) {}x{} left={left:.0} pet={w:.0}x{h:.0} -> ({x},{y})",
         spos.x, spos.y, ssize.width, ssize.height
     ));
     let _ = pet.set_position(PhysicalPosition::new(x, y));
 }
 
-/// Ghép pet vào giữa bảng `host` ("settings" | "tasks").
+/// Ghép pet vào bảng `host` ("settings" | "tasks").
 fn dock_pet_to(app: &AppHandle, host: &str) {
     let Some(pet) = app.get_webview_window("main") else { return };
     // Chỉ nhớ vị trí gốc ở lần dock đầu tiên (mở bảng khác khi đang dock thì
@@ -974,4 +989,26 @@ fn open_simple(app: &AppHandle, label: &str) -> bool {
     }
     dbg_log(&format!("[windows] {label} shown"));
     true
+}
+
+#[cfg(test)]
+mod settings_pet_tests {
+    use super::*;
+
+    #[test]
+    fn pet_stays_inside_its_strip() {
+        for (win_w, avail_h) in [(560.0, 320.0), (940.0, 540.0), (1900.0, 900.0), (940.0, 150.0)] {
+            let (x, w, h) = settings_pet_rect(win_w, avail_h);
+            let strip = win_w - settings_stage_width(win_w);
+            assert!(x >= strip - 0.01, "{win_w}: pet lấn sang nội dung");
+            assert!(x + w <= win_w + 0.01, "{win_w}: pet tràn mép phải");
+            assert!(h <= avail_h + 0.01 && (w / h - PET_ASPECT).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn strip_width_matches_the_stylesheet() {
+        let css = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../app/settings.css")).unwrap();
+        assert!(css.contains("--stage: clamp(140px, 22vw, 210px);"), "sửa cả settings_stage_width");
+    }
 }

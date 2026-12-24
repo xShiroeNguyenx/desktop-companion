@@ -11,7 +11,8 @@
   const img = $('frame');
   const canvas = $('layer');
   const ctx = canvas.getContext('2d');
-  const toolbar = $('toolbar');
+  const tools = $('tools'); // cột đứng: công cụ vẽ, màu, hoàn tác
+  const toolbar = $('toolbar'); // hàng ngang: đọc chữ, ghim, chép, lưu, đóng
   const statusEl = $('status');
   const textIn = $('textIn');
 
@@ -19,7 +20,6 @@
   const ERR_CODES = ['image', 'clipboard', 'write', 'noocr', 'notext', 'ocr', 'pins', 'nokey', 'big'];
   // Tên các ngôn ngữ OCR Windows đã cài, để câu hướng dẫn nói rõ máy đang đọc được gì.
   let ocrLangNames = '';
-  invoke('shot_ocr_langs').then((list) => { ocrLangNames = list.map(([, name]) => name).join(', '); }).catch(() => {});
 
   let W = 0; // cỡ ảnh = cỡ màn hình tính bằng pixel thật
   let H = 0;
@@ -32,11 +32,16 @@
   // Nút 🤖 trên thanh công cụ: bấm là đọc chữ bằng AI rồi dịch luôn (OCR của Windows không
   // báo lỗi khi gặp ngôn ngữ nó không có gói, chỉ trả chữ rác, nên phải có lối đi thẳng tới
   // AI). Chỉ hiện ở chế độ 'ask'; ở 'always' thì 🌐 / 📄 đã đọc bằng AI sẵn.
-  invoke('shot_ai_mode').then((m) => {
-    aiMode = String(m);
-    $('aiBtn').style.display = aiMode === 'ask' ? '' : 'none';
-    placeToolbar(); // thanh công cụ vừa rộng thêm một nút
-  }).catch(() => {});
+  // Trang chờ sẵn từ trước khi bấm phím, nên chế độ AI và danh sách OCR hỏi lại ở mỗi lần chụp
+  // (người dùng có thể vừa đổi Cài đặt).
+  function askSettings() {
+    invoke('shot_ocr_langs').then((list) => { ocrLangNames = list.map(([, name]) => name).join(', '); }).catch(() => {});
+    invoke('shot_ai_mode').then((m) => {
+      aiMode = String(m);
+      $('aiBtn').style.display = aiMode === 'ask' ? '' : 'none';
+      placeToolbar(); // thanh công cụ vừa rộng thêm một nút
+    }).catch(() => {});
+  }
   const mosaic = document.createElement('canvas'); // canvas tạm cho ô khảm, dùng lại
   let color = COLORS[0];
   let width = C.DEFAULT_WIDTH; // nấc độ dày nét, lăn chuột để đổi
@@ -99,19 +104,18 @@
       c.lineTo(s.x2, s.y2);
       c.stroke();
     } else if (s.type === 'arrow') {
-      const head = C.arrowHead(s.x1, s.y1, s.x2, s.y2, s.lw * 5);
-      c.beginPath();
-      c.moveTo(s.x1, s.y1);
-      c.lineTo(s.x2, s.y2);
-      c.stroke();
-      if (head) {
+      const a = C.arrowShape(s.x1, s.y1, s.x2, s.y2, s.lw, s.k);
+      if (a) {
+        c.beginPath();
+        c.moveTo(s.x1, s.y1);
+        c.lineTo(a.neck[0], a.neck[1]);
+        c.stroke();
         c.beginPath();
         c.moveTo(s.x2, s.y2);
-        c.lineTo(head[0][0], head[0][1]);
-        c.lineTo(head[1][0], head[1][1]);
+        c.lineTo(a.head[0][0], a.head[0][1]);
+        c.lineTo(a.head[1][0], a.head[1][1]);
         c.closePath();
         c.fill();
-        c.stroke();
       }
     } else if (s.type === 'step') {
       // ① Vòng tròn đánh số: nền màu đang chọn, viền mảnh + số tương phản.
@@ -206,6 +210,7 @@
   function placeToolbar() {
     const show = C.usable(sel) && !(drag && drag.kind === 'sel');
     toolbar.classList.toggle('show', show);
+    tools.classList.toggle('show', show);
     $('hint').style.display = C.usable(liveSel()) || drag ? 'none' : '';
     if (!show) {
       statusEl.classList.remove('show');
@@ -216,10 +221,29 @@
     const p = C.toolbarPos(css, { w: box.width, h: box.height }, window.innerWidth, window.innerHeight, 8);
     toolbar.style.left = p.x + 'px';
     toolbar.style.top = p.y + 'px';
-    // Dòng trạng thái nằm ngay trên thanh công cụ (hết chỗ thì xuống dưới).
-    const sy = p.y - 36 >= 0 ? p.y - 36 : p.y + box.height + 6;
-    statusEl.style.left = p.x + 'px';
-    statusEl.style.top = sy + 'px';
+    const side = tools.getBoundingClientRect();
+    const v = C.sidebarPos(css, { w: side.width, h: side.height }, { x: p.x, y: p.y, w: box.width, h: box.height }, window.innerWidth, window.innerHeight, 8);
+    tools.style.left = v.x + 'px';
+    tools.style.top = v.y + 'px';
+    placeStatus();
+  }
+
+  /** Dòng trạng thái nằm ngay dưới thanh ngang, hết chỗ thì lên trên (đo cỡ thật vì có lúc kèm nút). */
+  function placeStatus() {
+    if (!statusEl.classList.contains('show')) return;
+    const bar = toolbar.getBoundingClientRect();
+    statusEl.style.left = '0px'; // đo bề rộng khi chưa bị mép phải màn hình ép lại
+    const s = statusEl.getBoundingClientRect();
+    const below = bar.bottom + 6;
+    const y = below + s.height <= window.innerHeight ? below : Math.max(0, bar.top - 6 - s.height);
+    let x = Math.max(0, Math.min(bar.left, window.innerWidth - s.width));
+    // Đừng che cột công cụ: vướng thì né sang trái nó, hết chỗ thì sang phải.
+    const v = tools.getBoundingClientRect();
+    if (x < v.right && v.left < x + s.width && y < v.bottom && v.top < y + s.height) {
+      x = v.left - 6 - s.width >= 0 ? v.left - 6 - s.width : Math.min(v.right + 6, window.innerWidth - s.width);
+    }
+    statusEl.style.left = x + 'px';
+    statusEl.style.top = y + 'px';
   }
 
   /** `actions` = [{ label, run }]: thêm các nút vào dòng trạng thái (vd "Đọc bằng AI"). */
@@ -234,12 +258,13 @@
       b.addEventListener('click', action.run);
       statusEl.appendChild(b);
     }
+    placeStatus();
   }
 
   function setTool(next) {
     commitText();
     tool = tool === next ? 'select' : next; // bấm lại công cụ đang bật = quay về chỉnh vùng chọn
-    toolbar.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
+    tools.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
   }
 
   function setColor(next) {
@@ -438,6 +463,7 @@
     const ai = reading && aiMode !== 'never' && (engine === 'ai' || aiMode === 'always');
     setStatus(T(ai ? 'shot.readingAi' : reading ? 'shot.reading' : 'shot.working'));
     try {
+      await frameReady; // lớp phủ hiện trước khi ảnh tới: thao tác thật nhanh thì chờ ảnh
       if (kind === 'save') {
         const done = await invoke('shot_save', { png: render(), name: C.fileName(new Date()) });
         if (!done) setStatus(''); // bấm Huỷ ở hộp Lưu: ở lại để chép hoặc lưu lại
@@ -484,7 +510,7 @@
     }
   });
 
-  toolbar.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+  tools.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
   $('undoBtn').addEventListener('click', undo);
   $('copyBtn').addEventListener('click', () => finish('copy'));
   $('saveBtn').addEventListener('click', () => finish('save'));
@@ -494,7 +520,7 @@
   $('pinBtn').addEventListener('click', () => finish('pin'));
   $('closeBtn').addEventListener('click', close);
   // Bấm nút không được lấy focus khỏi ô chữ đang gõ (blur = chốt chữ) trước khi kịp đổi màu.
-  toolbar.addEventListener('pointerdown', (e) => { if (e.target.closest('#colors')) e.preventDefault(); });
+  tools.addEventListener('pointerdown', (e) => { if (e.target.closest('#colors')) e.preventDefault(); });
 
   for (const c of COLORS) {
     const b = document.createElement('button');
@@ -520,27 +546,65 @@
     close();
   }
 
-  (async function boot() {
+  // Cửa sổ được dựng sẵn và ẩn (shot.rs: warm), mỗi lần nạp trang phục vụ đúng một lần chụp.
+  let taken = false; // đã nhận khung hình (hoặc trang sắp nạp lại): không nhận thêm
+
+  // Rust gọi khi đóng lớp phủ: nạp lại trang cho sạch. Khoá trước, kẻo lần chụp tới gửi
+  // "shot-go" vào đúng trang sắp mất này.
+  window.shotReset = () => { taken = true; location.reload(); };
+
+  /** Chờ tới lượt vẽ kế tiếp; rAF không chạy (cửa sổ bị coi là khuất) thì thôi chờ. */
+  const painted = () => new Promise((done) => {
+    requestAnimationFrame(done);
+    setTimeout(done, 200);
+  });
+
+  let frameLoaded;
+  const frameReady = new Promise((done) => { frameLoaded = done; });
+  let loaded = false;
+
+  /** Biết cỡ ảnh là phủ lớp tối và hiện ra luôn; ảnh tới sau nằm bên dưới, mắt không thấy khác. */
+  async function begin(w, h) {
+    if (W) return;
+    W = w;
+    H = h;
+    canvas.width = W;
+    canvas.height = H;
+    draw();
+    setTimeout(() => { if (!loaded) fail('chờ ảnh quá lâu'); }, 8000);
+    await invoke('shot_ready'); // cửa sổ vẫn còn che, chờ vẽ xong mới lộ ra
+    await painted();
+    invoke('shot_reveal');
+    askSettings();
+  }
+
+  /** `size` = [w, h] khi Rust vừa báo có khung hình; không có thì chỉ là hỏi thử lúc nạp trang. */
+  async function load(size) {
+    if (taken) return;
+    if (size) await begin(size[0], size[1]); // hiện trước đã: nhận + giải mã ảnh làm nghẽn khung vẽ đầu
+    if (taken) return;
     let buf;
     try {
       buf = await invoke('shot_frame'); // byte thô của file BMP
-    } catch (e) {
-      fail(e);
+    } catch (_) {
+      return; // chưa ai chụp, hoặc lượt hỏi kia đã lấy rồi (hỏng thật thì hẹn giờ ở begin dọn)
+    }
+    if (taken) return;
+    taken = true;
+    // Blob cùng nguồn với trang: canvas xuất ảnh được (ảnh từ nguồn khác sẽ làm canvas bị khoá).
+    img.src = URL.createObjectURL(new Blob([buf], { type: 'image/bmp' }));
+    try {
+      await img.decode();
+    } catch (_) {
+      fail('WebView không giải mã được BMP');
       return;
     }
-    // Blob cùng nguồn với trang: canvas xuất ảnh được (ảnh từ nguồn khác sẽ làm canvas bị khoá).
-    const url = URL.createObjectURL(new Blob([buf], { type: 'image/bmp' }));
-    img.onload = () => {
-      W = img.naturalWidth;
-      H = img.naturalHeight;
-      canvas.width = W;
-      canvas.height = H;
-      draw();
-      // Ảnh đã giải mã xong: bảo Rust hiện cửa sổ (hiện sớm hơn sẽ nháy một khung trắng).
-      // Dùng setTimeout chứ không phải requestAnimationFrame: cửa sổ còn ẩn thì rAF không chạy.
-      setTimeout(() => invoke('shot_ready'), 30);
-    };
-    img.onerror = () => fail('WebView không giải mã được BMP');
-    img.src = url;
-  })();
+    loaded = true;
+    frameLoaded();
+    if (!W) begin(img.naturalWidth, img.naturalHeight);
+    else if (shapes.length || drag) redraw(); // ô làm mờ vẽ lúc chưa có ảnh: giờ mới có gì để khảm
+  }
+
+  // Nghe trước rồi mới hỏi thử: khung hình tới lúc nào cũng có một trong hai lối nhận.
+  window.DC.listen('shot-go', (e) => load(e.payload)).then(() => load(null));
 })();

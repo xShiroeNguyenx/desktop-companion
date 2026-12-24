@@ -37,6 +37,11 @@
       opacity: 0;
       transition: opacity 0.25s ease;
     }
+    /* Cài đặt: nhân vật nép sau mép khung, cắt gọn đúng mép thay vì làm mờ. */
+    #frame.tuck {
+      -webkit-mask-image: linear-gradient(to right, #000 var(--edge), transparent var(--edge));
+      mask-image: linear-gradient(to right, #000 var(--edge), transparent var(--edge));
+    }
     #frame.ready { opacity: 1; }
     #girl {
       position: absolute;
@@ -77,6 +82,7 @@
           img.classList.toggle('flip', !!p.flip);
           const edge = Number(p.edge);
           if (edge > 0 && edge < 1) frame.style.setProperty('--edge', (edge * 100).toFixed(1) + '%');
+          frame.classList.toggle('tuck', !!p.tuck);
           frame.classList.add('ready');
         });
       }

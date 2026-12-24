@@ -794,7 +794,7 @@ pub fn settings_set(app: AppHandle, settings: serde_json::Value) -> Result<(), S
     settings.monitor_interval_min = crate::monitor::clean_interval(settings.monitor_interval_min);
     settings.search_engine = crate::launcher::clean_engine(&settings.search_engine);
     settings.launcher_hotkey = settings.launcher_hotkey.trim().to_string();
-    settings.shot_hotkey = settings.shot_hotkey.trim().to_string();
+    settings.shot_hotkey = crate::shot::clean_hotkey(&settings.shot_hotkey);
     settings.shot_ocr_lang = settings.shot_ocr_lang.trim().chars().take(35).collect();
     settings.shot_ocr_ai = crate::ocr::clean_ai_setting(&settings.shot_ocr_ai).to_string();
     settings.translate_alt = llm::alt_target(&settings.translate_target, &settings.translate_alt).to_string();
@@ -849,6 +849,7 @@ pub fn settings_set(app: AppHandle, settings: serde_json::Value) -> Result<(), S
     }
     if settings.shot_hotkey != old.shot_hotkey {
         crate::shot::register(&app);
+        crate::shot::warm(&app); // vừa bật lại phím tắt: dựng sẵn cửa sổ chụp
         let st = crate::shot::status();
         if !st.is_empty() {
             return Err(format!("Đã lưu, nhưng chụp màn hình: {st}"));
@@ -1070,10 +1071,16 @@ pub fn shot_frame() -> Result<tauri::ipc::Response, String> {
     crate::shot::take_frame().map(tauri::ipc::Response::new).ok_or_else(|| "image".to_string())
 }
 
-/// Trang đã vẽ xong ảnh: hiện cửa sổ.
+/// Trang đã nhận lần chụp: đưa bàn phím vào lớp phủ (cửa sổ còn che tới `shot_reveal`).
 #[tauri::command]
 pub fn shot_ready(app: AppHandle) {
     crate::shot::ready(&app);
+}
+
+/// Trang đã vẽ xong khung đầu: lộ lớp phủ ra.
+#[tauri::command]
+pub fn shot_reveal(app: AppHandle) {
+    crate::shot::reveal(&app);
 }
 
 #[tauri::command]

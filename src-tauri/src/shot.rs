@@ -1,19 +1,25 @@
-// 📸 Chụp màn hình (PLAN.md 20): phím tắt toàn cục (mặc định Ctrl+Alt+X), khay hoặc menu
+// 📸 Chụp màn hình (PLAN.md 20): phím tắt toàn cục (mặc định Print Screen), khay hoặc menu
 // của pet → chụp màn hình đang chứa con trỏ → cửa sổ `shot` phủ kín màn hình đó cho người
 // dùng khoanh vùng, vẽ chú thích, rồi chép vào clipboard hoặc lưu PNG.
 //
 // Ảnh không rời khỏi máy: khung hình gốc nằm trong RAM (FRAME) cho tới khi trang lấy về,
 // trang chỉ gửi lại vùng đã cắt khi người dùng bấm chép / lưu. Ngoại lệ duy nhất là đọc chữ
-// bằng AI (ocr.rs), chỉ chạy khi người dùng bấm hoặc đã bật trong Cài đặt. Cửa sổ dựng lúc
-// chụp, đóng là huỷ. Hình học vùng chọn: app/js/shot-core.js (thuần). Chỉ Windows.
+// bằng AI (ocr.rs), chỉ chạy khi người dùng bấm hoặc đã bật trong Cài đặt.
+//
+// Cửa sổ dựng SẴN và ẩn (`warm`): dựng lúc bấm phím mất ~300 ms, thấy rõ là khựng. Đóng thì
+// ẩn + nạp lại trang cho sạch, chờ lần sau. Chụp xong thì trang trong suốt phủ lớp tối lên
+// màn hình thật NGAY, ảnh (vài MB) lắp vào bên dưới sau. Cửa sổ được "che" (DWM cloak) tới
+// khi lớp tối vẽ xong rồi mới lộ ra một lần, không nháy, không hiệu ứng phóng to của Windows. Hình học vùng chọn: app/js/shot-core.js (thuần). Chỉ Windows.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub const LABEL: &str = "shot";
-pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+X";
+pub const DEFAULT_HOTKEY: &str = "PrintScreen";
+/// Phím mặc định tới v0.12.12: ai còn để nguyên thì chuyển sang phím mới (store.rs).
+pub const OLD_DEFAULT_HOTKEY: &str = "Ctrl+Alt+X";
 
 /// Trần cho ảnh trang gửi về (PNG của vùng cắt): màn 8K nén PNG vẫn dưới mức này.
 const PNG_MAX: usize = 60 * 1024 * 1024;
@@ -22,14 +28,21 @@ const READY_TIMEOUT_MS: u64 = 8000;
 
 /// Đang có một lần chụp (từ lúc bấm phím tới khi cửa sổ bị huỷ).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
-/// Trang đã nạp xong ảnh và cửa sổ đã hiện.
+/// Quá ngần này sau khi trang sẵn sàng mà chưa báo đã vẽ thì cứ lộ cửa sổ ra.
+const REVEAL_TIMEOUT_MS: u64 = 300;
+
+/// Trang đã nhận lần chụp và vẽ lớp tối (cửa sổ có thể còn đang che, xem `reveal`).
 static READY: AtomicBool = AtomicBool::new(false);
+/// Cửa sổ của lần chụp này đã lộ ra cho người dùng thấy.
+static REVEALED: AtomicBool = AtomicBool::new(false);
+/// Giữ trong lúc dựng cửa sổ: bộ dựng sẵn và phím tắt không cùng dựng một label.
+static BUILD: Mutex<()> = Mutex::new(());
 /// Số thứ tự lần chụp: bộ canh giờ của lần trước không được dọn nhầm lần sau.
 static RUN: AtomicU64 = AtomicU64::new(0);
 /// Lần chụp gần nhất đã bị đóng (Esc, ✕, xong việc): việc chạy lâu (đọc chữ bằng AI) hỏi
 /// `still_open` để không mở cửa sổ dịch cho một lần chụp người dùng đã huỷ.
 static CLOSED_RUN: AtomicU64 = AtomicU64::new(0);
-/// Khung hình gốc (file BMP 32-bit) chờ trang lấy về; lấy xong là bỏ khỏi đây.
+/// Khung hình gốc (file BMP 24-bit) chờ trang lấy về; lấy xong là bỏ khỏi đây.
 static FRAME: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
 /// Góc trên-trái (pixel thật, toạ độ desktop ảo) của màn hình vừa chụp: ảnh ghim đặt lại
@@ -86,9 +99,15 @@ pub fn still_open(run: u64) -> bool {
 
 // ─── Hàm thuần ───────────────────────────────────────────────────────────────
 
-/// Header file BMP 32-bit, dòng trên cùng đứng trước (chiều cao âm), cho ảnh w × h.
+/// Số byte một dòng BMP 24-bit: 3 byte mỗi pixel, tròn lên bội của 4.
+pub fn bmp_stride(w: u32) -> usize {
+    (w as usize * 3).div_ceil(4) * 4
+}
+
+/// Header file BMP 24-bit, dòng trên cùng đứng trước (chiều cao âm), cho ảnh w × h. 24-bit
+/// chứ không 32: không có byte alpha rác phải sửa từng pixel, và nhẹ hơn khi gửi sang trang.
 pub fn bmp_header(w: u32, h: u32) -> [u8; 54] {
-    let pixels = w as u64 * h as u64 * 4;
+    let pixels = bmp_stride(w) * h as usize;
     let mut b = [0u8; 54];
     b[0] = b'B';
     b[1] = b'M';
@@ -98,17 +117,9 @@ pub fn bmp_header(w: u32, h: u32) -> [u8; 54] {
     b[18..22].copy_from_slice(&(w as i32).to_le_bytes());
     b[22..26].copy_from_slice(&(-(h as i32)).to_le_bytes());
     b[26..28].copy_from_slice(&1u16.to_le_bytes());
-    b[28..30].copy_from_slice(&32u16.to_le_bytes());
+    b[28..30].copy_from_slice(&24u16.to_le_bytes());
     b[34..38].copy_from_slice(&(pixels as u32).to_le_bytes());
     b
-}
-
-/// GDI để byte thứ tư của mỗi pixel là rác (thường 0): ép về 255 để không trình duyệt nào
-/// hiểu nó là "trong suốt".
-pub fn opaque(bgra: &mut [u8]) {
-    for px in bgra.chunks_exact_mut(4) {
-        px[3] = 255;
-    }
 }
 
 /// `run` còn mở khi nó là lần chụp hiện tại và chưa bị đóng.
@@ -155,9 +166,62 @@ pub fn safe_name(name: &str) -> String {
 struct Rt {
     shortcut: Option<tauri_plugin_global_shortcut::Shortcut>,
     status: String,
+    /// Đang dùng đúng phím Print Screen (không kèm Ctrl / Alt / Shift).
+    prtsc: bool,
 }
 
-static RT: Mutex<Rt> = Mutex::new(Rt { shortcut: None, status: String::new() });
+static RT: Mutex<Rt> = Mutex::new(Rt { shortcut: None, status: String::new(), prtsc: false });
+
+/// Đưa các cách gõ quen tay ("Prt Sc", "prtscn", "Print Screen") về tên thư viện phím tắt
+/// hiểu; giữ nguyên phần Ctrl / Alt / Shift và mọi phím khác.
+pub fn clean_hotkey(spec: &str) -> String {
+    let spec = spec.trim();
+    let (mods, key) = match spec.rfind('+') {
+        Some(i) => spec.split_at(i + 1),
+        None => ("", spec),
+    };
+    let bare: String = key.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
+    match bare.as_str() {
+        "prtsc" | "prtscn" | "prtscr" | "prntscrn" | "printscreen" | "printscrn" => format!("{mods}PrintScreen"),
+        _ => spec.to_string(),
+    }
+}
+
+/// Windows 11 có đang dành phím Print Screen cho Snipping Tool không. `setting` là
+/// PrintScreenKeyForSnippingEnabled; chưa từng chỉnh (None) thì từ bản 22H2 mặc định là bật.
+fn snipping_owns_key(setting: Option<u32>, build: u32) -> bool {
+    setting.map_or(build >= 22621, |v| v != 0)
+}
+
+#[cfg(windows)]
+fn snipping_active() -> bool {
+    use windows_sys::Win32::System::Registry::*;
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain([0]).collect()
+    }
+    fn read(root: HKEY, path: &str, name: &str, kind: u32, buf: &mut [u8]) -> Option<usize> {
+        let mut len = buf.len() as u32;
+        // SAFETY: hai chuỗi kết thúc bằng 0, buf dài đúng len byte.
+        let rc = unsafe {
+            RegGetValueW(root, wide(path).as_ptr(), wide(name).as_ptr(), kind, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len)
+        };
+        (rc == 0).then_some(len as usize)
+    }
+    let mut dw = [0u8; 4];
+    let setting = read(HKEY_CURRENT_USER, r"Control Panel\Keyboard", "PrintScreenKeyForSnippingEnabled", RRF_RT_REG_DWORD, &mut dw)
+        .map(|_| u32::from_le_bytes(dw));
+    let mut text = [0u8; 32];
+    let build = read(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild", RRF_RT_REG_SZ, &mut text)
+        .map(|n| text[..n].chunks_exact(2).map(|c| c[0] as char).take_while(char::is_ascii_digit).collect::<String>())
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    snipping_owns_key(setting, build)
+}
+
+#[cfg(not(windows))]
+fn snipping_active() -> bool {
+    false
+}
 
 /// Đăng ký (lại) phím tắt. Gọi lúc khởi động, khi đổi trong Cài đặt, và sau mỗi lần phím
 /// bắt chữ gọi `unregister_all` (main.rs). Ngoài Windows thì không đăng ký gì.
@@ -165,12 +229,14 @@ pub fn register(app: &AppHandle) {
     use std::str::FromStr;
     use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
     let spec = crate::store::load_settings(app).shot_hotkey.trim().to_string();
+    let is_prtsc = spec.eq_ignore_ascii_case(DEFAULT_HOTKEY);
     let gs = app.global_shortcut();
     let mut rt = RT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(sc) = rt.shortcut.take() {
         let _ = gs.unregister(sc);
     }
     rt.status.clear();
+    rt.prtsc = is_prtsc;
     if spec.is_empty() || !cfg!(windows) {
         return;
     }
@@ -184,13 +250,19 @@ pub fn register(app: &AppHandle) {
                 log(&rt.status);
             }
         },
-        Err(_) => rt.status = format!("Phím {spec} sai cú pháp (vd: Ctrl+Alt+X hoặc PrintScreen)."),
+        Err(_) => rt.status = format!("Phím {spec} sai cú pháp (vd: PrintScreen hoặc Ctrl+Alt+X)."),
     }
 }
 
-/// Lỗi đăng ký phím gần nhất, rỗng = ổn.
+/// Lỗi đăng ký phím gần nhất, rỗng = ổn. Print Screen đang bị Windows giành cũng báo ở đây:
+/// đăng ký vẫn "thành công" nhưng bấm phím lại mở Snipping Tool. Đọc lại mỗi lần hỏi nên
+/// người dùng tắt bên Windows xong là hết báo.
 pub fn status() -> String {
-    RT.lock().map(|rt| rt.status.clone()).unwrap_or_default()
+    let (status, prtsc) = RT.lock().map(|rt| (rt.status.clone(), rt.prtsc)).unwrap_or_default();
+    if prtsc && snipping_active() {
+        return "Windows đang dành phím Print Screen cho Snipping Tool. Tắt ở: Cài đặt Windows → Trợ năng → Bàn phím → \"Dùng phím Print screen để mở chụp màn hình\", hoặc chọn phím khác ở đây.".into();
+    }
+    status
 }
 
 pub fn is_shortcut(sc: &tauri_plugin_global_shortcut::Shortcut) -> bool {
@@ -210,6 +282,7 @@ pub fn start(app: &AppHandle, delay_ms: u64) {
         return;
     }
     READY.store(false, Ordering::SeqCst);
+    REVEALED.store(false, Ordering::SeqCst);
     clear_reread();
     let run = RUN.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
@@ -244,10 +317,32 @@ fn open(app: &AppHandle) -> Result<(), String> {
     let (x, y, w, h) = monitor_at(&mons, cx, cy).ok_or("không thấy màn hình nào")?;
     let frame = capture(x, y, w, h)?;
     *ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) = (x, y);
+    // Cất khung hình TRƯỚC khi gọi trang: trang đang nạp dở thì tự lấy lúc nạp xong, trang
+    // đã sẵn sàng thì lấy khi nhận "shot-go".
     *FRAME.lock().unwrap_or_else(|e| e.into_inner()) = Some(frame);
 
+    let win = window(app)?;
+    // Dời sang đúng màn hình trước rồi mới đặt cỡ: đổi màn hình là đổi DPI của cửa sổ.
+    let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+    let _ = win.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
+    // Hiện nhưng còn che: WebView2 chỉ vẽ khi cửa sổ đang hiện. Kèm cỡ ảnh để trang vẽ lớp
+    // tối ngay, khỏi chờ nhận ảnh.
+    cloak(&win, true);
+    let _ = win.show();
+    app.emit_to(LABEL, "shot-go", (w, h)).map_err(|e| e.to_string())
+}
+
+/// Cửa sổ chụp (ẩn): lấy cái đang chờ sẵn, chưa có thì dựng. Chạy ngoài main thread.
+fn window(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
+    let _guard = BUILD.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(w) = app.get_webview_window(LABEL) {
+        return Ok(w);
+    }
     let win = tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App("shot.html".into()))
         .title("Chụp màn hình")
+        // Trong suốt: lớp tối phủ lên màn hình thật trước khi ảnh tới, và khung nào lọt ra
+        // sớm thì người dùng chỉ thấy đúng màn hình đang có chứ không nháy đen.
+        .transparent(true)
         .decorations(false)
         .shadow(false)
         .resizable(false)
@@ -256,10 +351,48 @@ fn open(app: &AppHandle) -> Result<(), String> {
         .visible(false)
         .build()
         .map_err(|e| e.to_string())?;
-    // Dời sang đúng màn hình trước rồi mới đặt cỡ: đổi màn hình là đổi DPI của cửa sổ.
-    let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
-    let _ = win.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
-    Ok(())
+    no_animation(&win);
+    Ok(win)
+}
+
+/// Dựng sẵn cửa sổ chụp để bấm phím là có ngay. Tắt phím tắt = ít dùng: không giữ (đỡ tốn
+/// RAM cho một trang WebView2), lần chụp từ menu sẽ tự dựng.
+pub fn warm(app: &AppHandle) {
+    if !cfg!(windows) || crate::store::load_settings(app).shot_hotkey.trim().is_empty() {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = window(&app) {
+            log(&format!("không dựng sẵn được cửa sổ chụp: {e}"));
+        }
+    });
+}
+
+/// Đặt một thuộc tính DWM kiểu BOOL cho cửa sổ.
+#[cfg(windows)]
+fn dwm_flag(w: &tauri::WebviewWindow, attr: i32, on: bool) {
+    let Ok(h) = w.hwnd() else { return };
+    let v: i32 = on.into();
+    // SAFETY: cửa sổ của chính app; `v` là BOOL 4 byte sống qua lời gọi.
+    let hr = unsafe {
+        windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(h.0 as _, attr as _, (&v as *const i32).cast(), 4)
+    };
+    if hr < 0 {
+        log(&format!("DwmSetWindowAttribute({attr}, {on}) lỗi {hr:#x}"));
+    }
+}
+
+/// Bỏ hiệu ứng mờ dần / phóng to (~90 ms) Windows chạy khi hiện cửa sổ.
+fn no_animation(_w: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    dwm_flag(_w, windows_sys::Win32::Graphics::Dwm::DWMWA_TRANSITIONS_FORCEDISABLED as i32, true);
+}
+
+/// Che / bỏ che: cửa sổ bị che vẫn "đang hiện" nên WebView2 vẽ bình thường, nhưng không ai thấy.
+fn cloak(_w: &tauri::WebviewWindow, _on: bool) {
+    #[cfg(windows)]
+    dwm_flag(_w, windows_sys::Win32::Graphics::Dwm::DWMWA_CLOAK as i32, _on);
 }
 
 /// Trang lấy khung hình gốc (một lần): trả file BMP rồi bỏ khỏi RAM phía Rust.
@@ -267,20 +400,58 @@ pub fn take_frame() -> Option<Vec<u8>> {
     FRAME.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
-/// Trang đã vẽ xong ảnh: giờ mới hiện cửa sổ, để không nháy một khung trắng phủ kín màn hình.
+/// Trang đã nhận lần chụp (cửa sổ đang hiện nhưng còn che, xem `open`). Lớp tối lên màn hình
+/// xong thì trang gọi `reveal`.
 pub fn ready(app: &AppHandle) {
     if !ACTIVE.load(Ordering::SeqCst) {
         return;
     }
     if let Some(w) = app.get_webview_window(LABEL) {
         READY.store(true, Ordering::SeqCst);
-        let _ = w.show();
         let _ = w.set_focus();
+        // Trang không báo đã vẽ (WebView2 coi cửa sổ che là khuất, máy nghẽn): cứ lộ ra,
+        // nếu không người dùng có một lớp phủ vô hình đang giữ bàn phím.
+        let run = current_run();
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(REVEAL_TIMEOUT_MS));
+            if still_open(run) {
+                reveal(&app);
+            }
+        });
     }
 }
 
-/// Kết thúc lần chụp (Esc, ✕, Alt+F4, chép / lưu xong, hoặc lỗi): ẩn ngay, bỏ khung hình,
-/// huỷ cửa sổ ở luồng riêng rồi mới cho chụp lần mới.
+/// Đưa lớp phủ lên trên mọi cửa sổ. Cửa sổ chờ sẵn lâu nên cờ "luôn nổi" đặt lúc dựng không
+/// đủ: có lần nó hiện, giữ bàn phím mà lại nằm dưới cửa sổ khác.
+fn raise(_w: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let Ok(h) = _w.hwnd() else { return };
+        // SAFETY: cửa sổ của chính app; chỉ đổi thứ tự trên dưới, không đổi chỗ / cỡ.
+        let ok = unsafe { SetWindowPos(h.0 as _, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+        let topmost = unsafe { GetWindowLongW(h.0 as _, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST != 0;
+        if ok == 0 || !topmost {
+            log("không đưa được lớp phủ lên trên cùng");
+        }
+    }
+}
+
+/// Khung đầu đã vẽ xong: bỏ che, lớp phủ hiện ra trọn vẹn trong một lần.
+pub fn reveal(app: &AppHandle) {
+    if !READY.load(Ordering::SeqCst) || REVEALED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if let Some(w) = app.get_webview_window(LABEL) {
+        raise(&w);
+        cloak(&w, false);
+    }
+}
+
+/// Kết thúc lần chụp (Esc, ✕, Alt+F4, chép / lưu xong, hoặc lỗi): ẩn ngay, bỏ khung hình, nạp
+/// lại trang (bỏ ảnh + nét vẽ khỏi RAM) để chờ lần sau. Trang hỏng, hoặc đã tắt phím tắt, thì
+/// huỷ cửa sổ ở luồng riêng.
 pub fn close(app: &AppHandle) {
     CLOSED_RUN.store(RUN.load(Ordering::SeqCst), Ordering::SeqCst);
     take_frame();
@@ -289,8 +460,13 @@ pub fn close(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
+        let keep = !crate::store::load_settings(&app).shot_hotkey.trim().is_empty();
         if let Some(w) = app.get_webview_window(LABEL) {
-            let _ = w.destroy();
+            // eval chỉ báo lỗi khi không gửi được; trang hỏng thì READY chưa bao giờ bật.
+            let reset = "window.shotReset ? window.shotReset() : location.reload()";
+            if !(keep && READY.load(Ordering::SeqCst) && w.eval(reset).is_ok()) {
+                let _ = w.destroy();
+            }
         }
         READY.store(false, Ordering::SeqCst);
         ACTIVE.store(false, Ordering::SeqCst);
@@ -569,7 +745,7 @@ fn cursor() -> (i32, i32) {
     (0, 0)
 }
 
-/// Chụp vùng (x, y, w, h) của desktop ảo (pixel thật) thành file BMP 32-bit trong RAM.
+/// Chụp vùng (x, y, w, h) của desktop ảo (pixel thật) thành file BMP 24-bit trong RAM.
 #[cfg(windows)]
 fn capture(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
     use windows_sys::Win32::Graphics::Gdi::{
@@ -580,13 +756,11 @@ fn capture(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
     if w <= 0 || h <= 0 || w > 16384 || h > 16384 {
         return Err(format!("cỡ màn hình lạ: {w}×{h}"));
     }
-    let len = w as usize * h as usize * 4;
-    let mut out = Vec::with_capacity(54 + len);
-    out.extend_from_slice(&bmp_header(w as u32, h as u32));
-    out.resize(54 + len, 0);
+    let mut out = vec![0u8; 54 + bmp_stride(w as u32) * h as usize];
+    out[..54].copy_from_slice(&bmp_header(w as u32, h as u32));
 
-    // SAFETY: mọi handle GDI lấy ra đều được trả lại bên dưới; GetDIBits ghi đúng `len`
-    // byte (w × h pixel 32-bit) vào vùng đệm đã cấp đủ.
+    // SAFETY: mọi handle GDI lấy ra đều được trả lại bên dưới; GetDIBits ghi đúng
+    // bmp_stride(w) × h byte (pixel 24-bit) vào vùng đệm đã cấp đủ.
     let ok = unsafe {
         let screen = GetDC(std::ptr::null_mut());
         if screen.is_null() {
@@ -606,7 +780,7 @@ fn capture(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
             info.bmiHeader.biWidth = w;
             info.bmiHeader.biHeight = -h; // âm = dòng trên cùng đứng trước
             info.bmiHeader.biPlanes = 1;
-            info.bmiHeader.biBitCount = 32;
+            info.bmiHeader.biBitCount = 24;
             let lines = GetDIBits(mem, bmp, 0, h as u32, out[54..].as_mut_ptr() as _, &mut info, DIB_RGB_COLORS);
             ok = blt != 0 && lines == h;
         }
@@ -622,7 +796,6 @@ fn capture(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
     if !ok {
         return Err("chụp màn hình bằng GDI thất bại".into());
     }
-    opaque(&mut out[54..]);
     Ok(out)
 }
 
@@ -636,25 +809,49 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bmp_header_describes_a_top_down_32_bit_image() {
+    fn clean_hotkey_accepts_the_usual_print_screen_spellings() {
+        for s in ["Prt sc", "PrtSc", "prtscn", "Print Screen", " printscreen "] {
+            assert_eq!(clean_hotkey(s), "PrintScreen", "{s}");
+        }
+        assert_eq!(clean_hotkey("Ctrl+Prt Sc"), "Ctrl+PrintScreen");
+        assert_eq!(clean_hotkey(" Ctrl+Alt+X "), "Ctrl+Alt+X");
+        assert_eq!(clean_hotkey(""), "");
+    }
+
+    #[test]
+    fn default_hotkey_parses() {
+        use std::str::FromStr;
+        assert!(tauri_plugin_global_shortcut::Shortcut::from_str(DEFAULT_HOTKEY).is_ok());
+    }
+
+    #[test]
+    fn snipping_tool_owns_print_screen_only_when_windows_says_so() {
+        assert!(snipping_owns_key(Some(1), 19045));
+        assert!(!snipping_owns_key(Some(0), 26100));
+        assert!(snipping_owns_key(None, 22631), "Windows 11 mới: chưa chỉnh = bật");
+        assert!(!snipping_owns_key(None, 19045), "Windows 10: chưa chỉnh = tắt");
+    }
+
+    #[test]
+    fn bmp_header_describes_a_top_down_24_bit_image() {
         let h = bmp_header(1920, 1080);
         assert_eq!(&h[0..2], b"BM");
-        assert_eq!(u32::from_le_bytes(h[2..6].try_into().unwrap()), 54 + 1920 * 1080 * 4);
+        assert_eq!(u32::from_le_bytes(h[2..6].try_into().unwrap()), 54 + 1920 * 1080 * 3);
         assert_eq!(u32::from_le_bytes(h[10..14].try_into().unwrap()), 54);
         assert_eq!(u32::from_le_bytes(h[14..18].try_into().unwrap()), 40);
         assert_eq!(i32::from_le_bytes(h[18..22].try_into().unwrap()), 1920);
         assert_eq!(i32::from_le_bytes(h[22..26].try_into().unwrap()), -1080);
         assert_eq!(u16::from_le_bytes(h[26..28].try_into().unwrap()), 1);
-        assert_eq!(u16::from_le_bytes(h[28..30].try_into().unwrap()), 32);
+        assert_eq!(u16::from_le_bytes(h[28..30].try_into().unwrap()), 24);
         // Không nén (BI_RGB = 0).
         assert_eq!(u32::from_le_bytes(h[30..34].try_into().unwrap()), 0);
     }
 
     #[test]
-    fn opaque_only_touches_the_alpha_byte() {
-        let mut px = [1, 2, 3, 0, 4, 5, 6, 77];
-        opaque(&mut px);
-        assert_eq!(px, [1, 2, 3, 255, 4, 5, 6, 255]);
+    fn bmp_rows_are_padded_to_four_bytes() {
+        assert_eq!(bmp_stride(1920), 5760);
+        assert_eq!(bmp_stride(1366), 4100); // 4098 → 4100
+        assert_eq!(bmp_stride(1), 4);
     }
 
     #[test]
@@ -787,9 +984,8 @@ mod tests {
     #[ignore]
     fn live_capture_fills_a_bmp_of_the_right_size() {
         let bmp = capture(0, 0, 200, 100).unwrap();
-        assert_eq!(bmp.len(), 54 + 200 * 100 * 4);
-        assert!(bmp[54..].chunks_exact(4).all(|px| px[3] == 255));
+        assert_eq!(bmp.len(), 54 + 200 * 100 * 3);
         // Màn hình thật hiếm khi đen tuyệt đối cả vùng 200×100.
-        assert!(bmp[54..].chunks_exact(4).any(|px| px[0] != 0 || px[1] != 0 || px[2] != 0));
+        assert!(bmp[54..].iter().any(|&b| b != 0));
     }
 }

@@ -83,7 +83,7 @@
   text, set how to copy there in Settings → *⚙️ System* → *Copy method per app*.
   Wrote your message in the wrong language? Select what you typed, translate it, then press
   🔁 **Replace** to put the translation over the selected text instead of copying it (Windows).
-- **📸 Screenshot (Windows)** — press **Ctrl+Alt+X** (or tray → *📸 Take a screenshot*, or the
+- **📸 Screenshot (Windows)** — press **Print Screen** (or tray → *📸 Take a screenshot*, or the
   pet's radial menu → 🧩 → 📸): the screen under the cursor freezes, drag to select an area,
   adjust it with the handles, draw on it (pen, line, arrow, rectangle, highlighter, text, ① step numbers, ▦ blur for sensitive areas, 6 colours, undo; mouse wheel changes the stroke width), then
   **Ctrl+C** to copy the image or **Ctrl+S** to save a PNG. 🌐 translates the text inside the
@@ -286,7 +286,7 @@
 - **Translation contexts** — preset contexts in Settings (e.g. "formal work chat")
   so quick-translate matches the right tone. Pick a default or none.
 - **The pet joins your panels** — open Settings or Tasks and the pet steps into
-  the gap between their two columns (click-through, so it stays out of the way),
+  the space kept free for her (click-through, so it stays out of the way),
   then returns to where it was when you close or minimize them.
 - **👻 Click-through** — tray → *🖱️ Turn on click-through*: clicks, scrolling and
   dragging go straight through the pet to the app behind. Hover over her and she
