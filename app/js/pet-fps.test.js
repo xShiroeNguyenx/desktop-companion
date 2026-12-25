@@ -11,7 +11,7 @@ test('nhịp nghỉ khi chưa / lâu rồi không tương tác, nhịp nhanh nga
   assert.equal(F.fpsAt(10_000 + F.ACTIVE_HOLD_MS, 10_000), F.IDLE_FPS);
   // Đồng hồ lùi: không kẹt ở nhịp nhanh.
   assert.equal(F.fpsAt(5_000, 10_000), F.IDLE_FPS);
-  assert.ok(F.IDLE_FPS <= 30, 'đứng yên không vẽ quá 30 khung/giây');
+  assert.ok(F.IDLE_FPS <= 20, 'đứng yên không vẽ quá 20 khung/giây');
 });
 
 test('trộn biểu cảm theo thời gian, không theo số khung', () => {
@@ -22,7 +22,7 @@ test('trộn biểu cảm theo thời gian, không theo số khung', () => {
     return v;
   };
   const at60 = run(60, 0.5);
-  for (const fps of [30, 120, 144]) assert.ok(Math.abs(run(fps, 0.5) - at60) < 1e-9, `${fps} fps`);
+  for (const fps of [20, 30, 120, 144]) assert.ok(Math.abs(run(fps, 0.5) - at60) < 1e-9, `${fps} fps`);
   // Ở 60 khung/giây giữ đúng hệ số cũ.
   assert.ok(Math.abs(F.blendAlpha(0.08, 1000 / 60) - 0.08) < 1e-12);
 });

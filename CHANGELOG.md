@@ -6,6 +6,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.15] - 2026-12-25
+
+### Added
+- **Screenshot tool: circles and stickers.** A new circle tool draws circles and ellipses (hold Shift
+  for a perfect circle). The sticker button opens 24 cat-girl stickers: click to place one, drag it to
+  move it, scroll to resize it. Text hidden under a sticker is not read or sent to the AI, like
+  blurred areas.
+
+### Changed
+- **Smaller screenshot toolbars.** The buttons and icons are a little smaller, so they cover less of
+  the screen.
+- **Much lower CPU and GPU use while idle.** The Snow, Gothic and Fox backgrounds no longer keep
+  animating inside the hidden text assistant window and cost far less while a window is open, falling petals and other widget decorations
+  really run at a low frame rate, the dot under the pet no longer blinks, and the pet draws 20 frames
+  per second when left alone (still 60 while you interact with it).
+
 ## [0.12.14] - 2026-12-25
 
 ### Changed
@@ -1359,6 +1375,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   providers, and a customizable capture hotkey.
 - Landing page published to GitHub Pages.
 
+[0.12.15]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.15
 [0.12.14]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.14
 [0.12.13]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.13
 [0.12.12]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.12

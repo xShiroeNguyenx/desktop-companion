@@ -86,7 +86,7 @@ duyệt, Word…).
   đè luôn lên đoạn đang bôi đen, khỏi phải chép rồi dán (Windows).
 - **📸 Chụp màn hình (Windows)** — bấm **Print Screen** (hoặc khay → *📸 Chụp màn hình*, hoặc menu
   tròn của pet → 🧩 → 📸): màn hình đang chứa con trỏ đứng hình, kéo chuột khoanh vùng, chỉnh
-  bằng các tay nắm, vẽ chú thích (bút, đường thẳng, mũi tên, khung chữ nhật, bút dạ quang, chữ, ① đánh số bước, ▦ làm mờ vùng nhạy cảm, 6 màu, hoàn tác; lăn chuột để đổi độ dày nét), rồi
+  bằng các tay nắm, vẽ chú thích (bút, đường thẳng, mũi tên, khung chữ nhật, hình tròn, bút dạ quang, chữ, ① đánh số bước, ▦ làm mờ vùng nhạy cảm, 24 sticker mèo, 6 màu, hoàn tác; lăn chuột để đổi độ dày nét), rồi
   **Ctrl+C** để chép ảnh hoặc **Ctrl+S** để lưu PNG. 🌐 dịch chữ trong vùng chọn, 📄 chép chữ
   (OCR có sẵn của Windows, chạy không cần mạng, đọc được các ngôn ngữ Windows đã cài; khi nó
   không đọc được, nút *🤖 Đọc bằng AI* gửi vùng đã khoanh tới nhà cung cấp AI của bạn, đọc được mọi ngôn ngữ), 📌 ghim
@@ -388,5 +388,5 @@ cd src-tauri && cargo test   # test Rust
 ## Giấy phép
 
 - **Mã nguồn:** MIT — xem [LICENSE](LICENSE).
-- **Art gốc** (các model Live2D trong Bộ sưu tập, nhân vật bám mép, bộ mặt Miu, ảnh Arcade): [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/deed.vi) — được chia sẻ và chỉnh sửa nếu ghi tên tác giả, không dùng thương mại. Xem [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
+- **Art gốc** (các model Live2D trong Bộ sưu tập, nhân vật bám mép, bộ mặt Miu, ảnh Arcade, icon và sticker chụp màn hình): [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/deed.vi) — được chia sẻ và chỉnh sửa nếu ghi tên tác giả, không dùng thương mại. Xem [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
 - **Model mẫu Live2D** (Hiyori, Haru, Mao, Miara): © Live2D Inc., Free Material License.

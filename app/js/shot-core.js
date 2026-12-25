@@ -173,6 +173,12 @@
     return [Math.round(x1 + len * Math.cos(ang)) + 0, Math.round(y1 + len * Math.sin(ang)) + 0];
   }
 
+  /** Giữ Shift khi kéo hình tròn: hai cạnh bằng nhau (theo cạnh dài hơn), giữ nguyên hướng kéo. */
+  function squareEnd(x1, y1, x2, y2) {
+    const side = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
+    return [x1 + (x2 < x1 ? -side : side), y1 + (y2 < y1 ? -side : side)];
+  }
+
   /** Các nấc độ dày nét (CSS px), lăn chuột để đổi. */
   const WIDTHS = [1, 2, 3, 4, 6, 8, 12, 16];
   const DEFAULT_WIDTH = 3;
@@ -216,6 +222,49 @@
   function nextStep(shapes) {
     return shapes.reduce((max, s) => (s.type === 'step' && s.n > max ? s.n : max), 0) + 1;
   }
+
+  // ─── Sticker ───────────────────────────────────────────────────────────────
+  // Sticker = { type: 'sticker', el, x, y, w, h }: (x, y) là TÂM, nên đổi cỡ thì đứng yên tại chỗ.
+
+  /** Số hình trong app/media/shot/stickers (01.webp … 24.webp). */
+  const STICKER_COUNT = 24;
+  /** Cạnh dài của sticker mới gắn, giới hạn nhỏ nhất / lớn nhất (CSS px). */
+  const STICKER_SIZE = 96;
+  const STICKER_MIN = 40;
+  const STICKER_MAX = 320; // hình gốc 256px, to hơn nữa thì nhoè
+
+  /** Cạnh dài kế tiếp khi lăn chuột: mỗi nấc to / nhỏ đi khoảng 12%. */
+  function stepSticker(size, dir) {
+    return clamp(Math.round(dir > 0 ? size * 1.12 : size / 1.12), STICKER_MIN, STICKER_MAX);
+  }
+
+  /** Cỡ vẽ của hình gốc nw × nh khi cạnh dài là `size` (giữ tỉ lệ). */
+  function fitSize(nw, nh, size) {
+    const k = size / Math.max(nw, nh, 1);
+    return { w: nw * k, h: nh * k };
+  }
+
+  /** Sticker nằm trên cùng tại điểm (px, py); không có thì null. */
+  function stickerAt(shapes, px, py) {
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      const s = shapes[i];
+      if (s.type === 'sticker' && Math.abs(px - s.x) <= s.w / 2 && Math.abs(py - s.y) <= s.h / 2) return s;
+    }
+    return null;
+  }
+
+  /**
+   * Chỗ đặt bảng chọn sticker cỡ `p` cạnh cột công cụ `side` {x, y, w, h}: bên phải, hết
+   * chỗ thì bên trái; canh theo nút vừa bấm (`top`) và luôn nằm trọn trong màn hình.
+   */
+  function panelPos(side, top, p, W, H, gap) {
+    const right = side.x + side.w + gap;
+    const x = right + p.w <= W ? right : side.x - gap - p.w;
+    return { x: clamp(x, 0, W - p.w), y: clamp(top, 0, H - p.h) };
+  }
+
+  /** Nét che mất ảnh bên dưới: bộ đọc chữ (nhất là AI) cũng không được thấy phần bị che. */
+  const covers = (s) => s.type === 'blur' || s.type === 'sticker';
 
   /** Màu chữ đọc được trên nền `hex` (#rrggbb): nền sáng → chữ đen, nền tối → chữ trắng. */
   function inkOn(hex) {
@@ -269,7 +318,9 @@
   const api = {
     HANDLES, MIN_SIZE, normRect, cropRect, usable, handlePoints, hitTest, dragRect,
     cursorFor, toolbarPos, sidebarPos, arrowHead, arrowShape, snapEnd, WIDTHS, DEFAULT_WIDTH, stepWidth, strokeFor, ocrScale, fileName,
-    mosaicBlock, mosaicGrid, nextStep, inkOn, AI_MAX_CHARS, aiScale, aiFallback,
+    mosaicBlock, mosaicGrid, nextStep, inkOn, squareEnd,
+    STICKER_COUNT, STICKER_SIZE, STICKER_MIN, STICKER_MAX, stepSticker, fitSize, stickerAt, panelPos, covers,
+    AI_MAX_CHARS, aiScale, aiFallback,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ShotCore = api;

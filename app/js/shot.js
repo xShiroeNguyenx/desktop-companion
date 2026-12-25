@@ -25,7 +25,7 @@
   let H = 0;
   let sel = null; // vùng chọn đã chốt { x, y, w, h }
   let shapes = []; // nét chú thích đã vẽ, theo thứ tự (hoàn tác = bỏ cái cuối)
-  let tool = 'select'; // 'select' | 'pen' | 'line' | 'arrow' | 'rect' | 'marker' | 'text' | 'step' | 'blur'
+  let tool = 'select'; // 'select' | 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'marker' | 'text' | 'step' | 'blur' | 'sticker'
   // 🤖 Đọc chữ bằng AI (Rust: shot_ai_mode): 'always' | 'ask' | 'never'. Hỏi lúc mở; chưa
   // có câu trả lời thì coi như 'never' (không gửi ảnh đi khi chưa chắc).
   let aiMode = 'never';
@@ -46,7 +46,11 @@
   let color = COLORS[0];
   let width = C.DEFAULT_WIDTH; // nấc độ dày nét, lăn chuột để đổi
   let widthTimer = 0;
-  let drag = null; // { kind: 'sel', mode, start, x0, y0, rect } | { kind: 'shape', shape }
+  let drag = null; // { kind: 'sel', mode, start, x0, y0, rect } | { kind: 'shape', shape } | { kind: 'sticker', s, dx, dy }
+  const picker = $('picker'); // bảng chọn sticker
+  let stickerEl = null; // hình đang chọn (chính <img> trong bảng, đã nạp xong)
+  let stickerSize = C.STICKER_SIZE; // cạnh dài (CSS px) của cái sắp gắn
+  let ghost = null; // [x, y]: bóng mờ của sticker sắp gắn, đi theo con trỏ
   let textAt = null; // chỗ đang gõ chữ (pixel ảnh)
   let busy = false; // đang chép / lưu
   let queued = false;
@@ -98,6 +102,13 @@
     } else if (s.type === 'rect') {
       const r = C.normRect(s.x1, s.y1, s.x2, s.y2);
       c.strokeRect(r.x, r.y, r.w, r.h);
+    } else if (s.type === 'ellipse') {
+      c.beginPath();
+      c.ellipse((s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2, Math.abs(s.x2 - s.x1) / 2, Math.abs(s.y2 - s.y1) / 2, 0, 0, Math.PI * 2);
+      c.stroke();
+    } else if (s.type === 'sticker') {
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(s.el, s.x - s.w / 2, s.y - s.h / 2, s.w, s.h);
     } else if (s.type === 'line') {
       c.beginPath();
       c.moveTo(s.x1, s.y1);
@@ -163,6 +174,10 @@
     ctx.clip();
     shapes.forEach((s) => paintShape(ctx, s));
     if (drag && drag.kind === 'shape') paintShape(ctx, drag.shape);
+    if (ghost && !drag) {
+      ctx.globalAlpha = 0.55;
+      paintShape(ctx, newSticker(ghost[0], ghost[1]));
+    }
     ctx.restore();
 
     // Viền nét đứt hai màu: thấy được trên cả nền sáng lẫn nền tối.
@@ -214,6 +229,7 @@
     $('hint').style.display = C.usable(liveSel()) || drag ? 'none' : '';
     if (!show) {
       statusEl.classList.remove('show');
+      closePicker();
       return;
     }
     const css = { x: sel.x / kx(), y: sel.y / ky(), w: sel.w / kx(), h: sel.h / ky() };
@@ -225,6 +241,7 @@
     const v = C.sidebarPos(css, { w: side.width, h: side.height }, { x: p.x, y: p.y, w: box.width, h: box.height }, window.innerWidth, window.innerHeight, 8);
     tools.style.left = v.x + 'px';
     tools.style.top = v.y + 'px';
+    placePicker();
     placeStatus();
   }
 
@@ -263,8 +280,90 @@
 
   function setTool(next) {
     commitText();
+    closePicker();
+    ghost = null;
     tool = tool === next ? 'select' : next; // bấm lại công cụ đang bật = quay về chỉnh vùng chọn
+    syncTools();
+    redraw();
+  }
+
+  function syncTools() {
     tools.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
+    $('stickerBtn').classList.toggle('on', tool === 'sticker' || pickerOpen());
+  }
+
+  // ─── Sticker ───────────────────────────────────────────────────────────────
+
+  const pickerOpen = () => picker.classList.contains('show');
+
+  /** Nút sticker: mở bảng chọn; bấm lại lúc bảng đang mở = đóng, thôi gắn sticker. */
+  function togglePicker() {
+    commitText();
+    if (pickerOpen()) {
+      closePicker();
+      if (tool === 'sticker') setTool('sticker');
+      return;
+    }
+    if (!picker.childElementCount) fillPicker();
+    picker.classList.add('show');
+    placePicker();
+    syncTools();
+  }
+
+  function closePicker() {
+    if (!pickerOpen()) return;
+    picker.classList.remove('show');
+    syncTools();
+  }
+
+  function placePicker() {
+    if (!pickerOpen()) return;
+    const v = tools.getBoundingClientRect();
+    const box = picker.getBoundingClientRect();
+    const top = $('stickerBtn').getBoundingClientRect().top;
+    const p = C.panelPos({ x: v.x, y: v.y, w: v.width, h: v.height }, top, { w: box.width, h: box.height }, window.innerWidth, window.innerHeight, 8);
+    picker.style.left = p.x + 'px';
+    picker.style.top = p.y + 'px';
+  }
+
+  /** Chỉ nạp hình ở lần mở bảng đầu tiên: trang chờ sẵn trong nền không phải giữ 24 ảnh trong RAM. */
+  function fillPicker() {
+    for (let i = 1; i <= C.STICKER_COUNT; i++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.disabled = true; // nạp xong mới cho chọn
+      b.setAttribute('aria-label', T('shot.stickerN', { n: i }));
+      const el = document.createElement('img');
+      el.alt = '';
+      el.draggable = false;
+      el.addEventListener('load', () => { b.disabled = false; });
+      el.addEventListener('error', () => { log('[shot] không nạp được sticker ' + i); b.remove(); });
+      el.src = `media/shot/stickers/${String(i).padStart(2, '0')}.webp`;
+      b.addEventListener('click', () => pickSticker(el));
+      b.appendChild(el);
+      picker.appendChild(b);
+    }
+  }
+
+  function pickSticker(el) {
+    stickerEl = el;
+    picker.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.firstChild === el));
+    if (tool !== 'sticker') setTool('sticker');
+    else closePicker();
+    setStatus(T('shot.stickerHint'));
+  }
+
+  function newSticker(x, y) {
+    return { type: 'sticker', el: stickerEl, x, y, ...C.fitSize(stickerEl.naturalWidth, stickerEl.naturalHeight, stickerSize * kx()) };
+  }
+
+  /** Lăn chuột khi đang gắn sticker: đổi cỡ cái dưới con trỏ, không có thì cỡ của cái sắp gắn. */
+  function resizeSticker(x, y, dir) {
+    const s = drag ? drag.s : C.stickerAt(shapes, x, y);
+    if (s) stickerSize = Math.max(s.w, s.h) / kx();
+    stickerSize = C.stepSticker(stickerSize, dir);
+    if (s) Object.assign(s, C.fitSize(s.w, s.h, stickerSize * kx()));
+    redraw();
   }
 
   function setColor(next) {
@@ -324,6 +423,7 @@
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || busy || !W) return;
+    if (pickerOpen()) { closePicker(); return; } // bấm ra ngoài bảng chỉ để đóng bảng
     commitText();
     setStatus('');
     const [x, y] = toImg(e);
@@ -331,6 +431,20 @@
     canvas.setPointerCapture(e.pointerId);
     if (tool !== 'select' && hit === 'move') {
       if (tool === 'text') { openText(x, y); e.preventDefault(); return; }
+      if (tool === 'sticker') {
+        // Bấm vào sticker đã gắn = kéo nó đi; chỗ trống = gắn cái mới (giữ chuột thì kéo luôn).
+        let s = C.stickerAt(shapes, x, y);
+        if (!s) {
+          s = newSticker(x, y);
+          shapes.push(s);
+          syncUndo();
+        }
+        ghost = null;
+        drag = { kind: 'sticker', s, dx: s.x - x, dy: s.y - y };
+        canvas.style.cursor = 'grabbing';
+        redraw();
+        return;
+      }
       if (tool === 'step') {
         // Bấm là đặt luôn một vòng số, không cần kéo.
         shapes.push({ type: 'step', x, y, n: C.nextStep(shapes), color, r: C.strokeFor('step', width) * kx() });
@@ -352,6 +466,12 @@
     if (!drag) {
       const hit = C.hitTest(sel, x, y, 8 * kx());
       canvas.style.cursor = tool !== 'select' && hit === 'move' ? (tool === 'text' ? 'text' : 'crosshair') : C.cursorFor(hit);
+      if (tool === 'sticker') {
+        const over = hit === 'move' && C.stickerAt(shapes, x, y);
+        if (over) canvas.style.cursor = 'grab';
+        ghost = hit === 'move' && !over ? [x, y] : null;
+        redraw();
+      }
       return;
     }
     if (drag.kind === 'sel') {
@@ -363,13 +483,18 @@
         drag.rect = C.usable(cand) ? cand : drag.rect;
       }
       placeToolbar();
+    } else if (drag.kind === 'sticker') {
+      // Tâm luôn ở trong vùng chọn: kéo lố ra ngoài thì mất dấu, không nắm lại được.
+      drag.s.x = Math.min(Math.max(x + drag.dx, sel.x), sel.x + sel.w);
+      drag.s.y = Math.min(Math.max(y + drag.dy, sel.y), sel.y + sel.h);
     } else if (drag.shape.pts) {
       drag.shape.pts.push([x, y]);
     } else {
       const s = drag.shape;
       // Giữ Shift: đường thẳng / mũi tên bẻ về ngang, dọc hoặc chéo 45°.
       const straight = e.shiftKey && (s.type === 'line' || s.type === 'arrow');
-      [s.x2, s.y2] = straight ? C.snapEnd(s.x1, s.y1, x, y) : [x, y];
+      const round = e.shiftKey && s.type === 'ellipse'; // Shift: tròn đều
+      [s.x2, s.y2] = straight ? C.snapEnd(s.x1, s.y1, x, y) : round ? C.squareEnd(s.x1, s.y1, x, y) : [x, y];
     }
     redraw();
   });
@@ -378,6 +503,8 @@
     if (!drag) return;
     if (drag.kind === 'sel') {
       if (drag.rect) sel = drag.rect;
+    } else if (drag.kind === 'sticker') {
+      canvas.style.cursor = 'grab';
     } else {
       const s = drag.shape;
       const long = s.pts ? s.pts.length > 1 : Math.hypot(s.x2 - s.x1, s.y2 - s.y1) >= 3 * kx();
@@ -390,13 +517,15 @@
   }
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerleave', () => { if (ghost) { ghost = null; redraw(); } });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // Lăn chuột: lên = nét dày hơn, xuống = mỏng hơn (chữ thì to / nhỏ). Đang kéo dở một nét
   // hay đang gõ chữ thì đổi luôn trên nét / ô chữ đó để thấy ngay.
   window.addEventListener('wheel', (e) => {
     e.preventDefault();
-    if (busy || !e.deltaY) return;
+    if (busy || !e.deltaY || pickerOpen()) return;
+    if (tool === 'sticker' && (!drag || drag.kind === 'sticker')) { resizeSticker(...toImg(e), e.deltaY < 0 ? 1 : -1); return; }
     width = C.stepWidth(width, e.deltaY < 0 ? 1 : -1);
     if (drag && drag.kind === 'shape') drag.shape.lw = C.strokeFor(drag.shape.type, width) * kx();
     if (textAt) textIn.style.fontSize = C.strokeFor('text', width) + 'px';
@@ -411,7 +540,7 @@
   /**
    * PNG (data URL) của vùng chọn: phần ảnh gốc được cắt + các nét chú thích.
    * `plain`: bỏ nét chú thích và phóng `scale` lần (ảnh đưa cho bộ đọc chữ). Vùng đã làm
-   * mờ thì ở ảnh nào cũng mờ: người dùng che nó đi thì bộ đọc chữ (nhất là AI, vì ảnh rời
+   * mờ hay bị sticker đè thì ở ảnh nào cũng vậy: người dùng che nó đi thì bộ đọc chữ (nhất là AI, vì ảnh rời
    * máy) cũng không được thấy.
    */
   function render(plain, scale = 1) {
@@ -424,7 +553,7 @@
     const sx = out.width / sel.w;
     const sy = out.height / sel.h;
     c.setTransform(sx, 0, 0, sy, -sel.x * sx, -sel.y * sy);
-    shapes.forEach((s) => { if (!plain || s.type === 'blur') paintShape(c, s); });
+    shapes.forEach((s) => { if (!plain || C.covers(s)) paintShape(c, s); });
     return out.toDataURL('image/png');
   }
 
@@ -456,6 +585,7 @@
    */
   async function finish(kind, engine) {
     commitText();
+    closePicker();
     if (busy || !C.usable(sel)) return;
     busy = true;
     clearTimeout(widthTimer);
@@ -497,7 +627,12 @@
 
   window.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
-    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (pickerOpen()) closePicker(); // Esc đầu chỉ đóng bảng sticker
+      else close();
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey)) return;
     if (key === 'c') { e.preventDefault(); finish('copy'); }
     else if (key === 's') { e.preventDefault(); finish('save'); }
@@ -511,6 +646,7 @@
   });
 
   tools.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+  $('stickerBtn').addEventListener('click', togglePicker);
   $('undoBtn').addEventListener('click', undo);
   $('copyBtn').addEventListener('click', () => finish('copy'));
   $('saveBtn').addEventListener('click', () => finish('save'));

@@ -85,7 +85,7 @@
   🔁 **Replace** to put the translation over the selected text instead of copying it (Windows).
 - **📸 Screenshot (Windows)** — press **Print Screen** (or tray → *📸 Take a screenshot*, or the
   pet's radial menu → 🧩 → 📸): the screen under the cursor freezes, drag to select an area,
-  adjust it with the handles, draw on it (pen, line, arrow, rectangle, highlighter, text, ① step numbers, ▦ blur for sensitive areas, 6 colours, undo; mouse wheel changes the stroke width), then
+  adjust it with the handles, draw on it (pen, line, arrow, rectangle, circle, highlighter, text, ① step numbers, ▦ blur for sensitive areas, 24 cat-girl stickers, 6 colours, undo; mouse wheel changes the stroke width), then
   **Ctrl+C** to copy the image or **Ctrl+S** to save a PNG. 🌐 translates the text inside the
   selection and 📄 copies it (Windows' offline OCR, for the languages Windows has installed; when
   it can't read the text, *🤖 Read with AI* sends the selected area to your AI provider, which reads any language),
@@ -422,5 +422,5 @@ cd src-tauri && cargo test   # Rust unit tests
 ## License
 
 - **Code:** MIT — see [LICENSE](LICENSE).
-- **Original artwork** (the Live2D models in the Collection, side characters, Miu faces, Arcade art): [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) — free to share and remix with credit, not for commercial use. See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
+- **Original artwork** (the Live2D models in the Collection, side characters, Miu faces, Arcade art, screenshot icons and stickers): [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) — free to share and remix with credit, not for commercial use. See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
 - **Live2D sample models** (Hiyori, Haru, Mao, Miara): © Live2D Inc., Free Material License.

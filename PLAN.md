@@ -1569,6 +1569,11 @@ key; tắt/mở app giữa phiên 🍅 vẫn đếm tiếp; thêm một widget c
   GPU Intel giảm ~10–14 điểm (% gán từng tiến trình bị đội khi GPU tích hợp gần kín việc).
   Còn lại nếu cần: `antialias: false`, nhịp đứng yên 20–24; extension VS Code có cùng lỗi
   120 fps (`anime-companion-vscode/media/webview/main.js`).
+- **Đo lại (2026-12-25, bản debug, pet + widget Thông số máy, màn 120 Hz):** ~205% một nhân CPU +
+  ~20% engine 3D → ~45% + ~2,5%. Đã sửa: (1) `popup` dựng sẵn, ẩn mà nền `theme-*.css` vẫn chạy →
+  `body[data-paused]` + sự kiện `panel-hidden`; (2) `.status-dot` nhấp nháy bắt cả cửa sổ pet ghép
+  lại 120 lần/giây → đứng yên; (3) `steps()` không hạ được nhịp của trình duyệt → `slow-anim.js`
+  dừng hoạt cảnh rồi tự đẩy 12 lần/giây (nền `theme-*.css` 20 lần/giây); (4) pet đứng yên 30 → 20 khung/giây. Chưa đo `fx`, bể cá, hình nền động.
 - Tách file lớn khi đằng nào cũng phải sửa: `interaction.js` (~2.500 dòng), `companion.css`,
   `chat.js`, `lines.rs`.
 - Test cho `store.rs` (file hỏng → mặc định, migrate) và phần merge settings của A1.
@@ -2408,6 +2413,15 @@ khẩu rồi 📋 / 💾 / 📌 / 🌐 (chữ trong vùng mờ không được �
 
 **Còn để sau:** lưu nhanh không hỏi; khoanh vắt qua nhiều màn hình; kéo từ vòng số ra một
 mũi tên.
+
+### 20.8 Hình tròn + sticker (code 2026-12-25)
+
+- `ellipse`: kéo như khung chữ nhật, Shift = tròn đều (`squareEnd`).
+- Sticker: `app/media/shot/stickers/01…24.webp` (cạnh dài 256 px, ~27 KB mỗi hình), chỉ nạp ở lần mở bảng đầu tiên. Bấm chỗ
+  trống = gắn, bấm vào cái đã gắn = kéo, lăn chuột = đổi cỡ (40–320 CSS px, độc lập với độ dày
+  nét). Thêm hình: bỏ file số kế tiếp vào thư mục rồi sửa `STICKER_COUNT`.
+- Sticker che chữ thì ảnh đưa cho bộ đọc chữ cũng bị che (`covers`), như `blur`.
+- Hoàn tác bỏ nét cuối, không hoàn tác riêng việc dời / đổi cỡ.
 
 ### 20.6 Rủi ro & kiểm thử bằng tay
 

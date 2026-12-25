@@ -145,11 +145,17 @@
     .pp-card .status:empty { display: none; }
   </style>
   <!-- Giao diện theo bộ nhân vật (js/theme-apply.js đặt body[data-theme]). -->
+  <style>
+    /* Tauri ẩn cửa sổ mà WebView2 không biết: tuyết / hạt của giao diện vẫn chạy 120 khung/giây
+       cho không ai xem (đo 2026-12-25: ~70% một nhân CPU). Ẩn là dừng. */
+    body[data-paused]::before, body[data-paused]::after { animation-play-state: paused !important; }
+  </style>
   <link rel="stylesheet" href="theme-snow.css" />
   <link rel="stylesheet" href="theme-gothic.css" />
   <link rel="stylesheet" href="theme-fox.css" />
 </head>
-<body>
+<!-- data-paused: đang ẩn (dựng sẵn lúc mở app), popup.js gỡ khi cửa sổ được mở. -->
+<body data-paused="1">
   <div id="bootErr" style="display:none; background:#5a1f1f; color:#ffd; padding:8px; margin:8px; border-radius:6px; font-size:12px; white-space:pre-wrap;"></div>
 
   <div class="pp-head">
@@ -233,6 +239,7 @@
   <script src="js/tauri-api.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/strings/translate.js"></script>
+  <script src="js/slow-anim.js"></script>
   <script src="js/theme-apply.js"></script>
   <script src="js/popup.js"></script>
 </body>

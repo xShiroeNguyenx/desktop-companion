@@ -206,10 +206,14 @@
   }
 
   // Re-fetch when the popup (full 3-tab menu) is reused for a fresh selection.
+  // Rust gửi khi đóng bảng (windows::close_panel): cửa sổ chỉ ẩn, dừng hoạt cảnh nền.
+  listen('panel-hidden', () => { document.body.dataset.paused = '1'; });
+
   // Payload là tab cần mở sẵn ("translate" | "reply" | "task") — ring gửi
   // "reply"/"task" nên phải tôn trọng nó, không mặc định về tab Dịch.
   // "manual" = mở từ menu chuột phải của pet: tab Dịch + ô tự gõ văn bản.
   listen('popup-refresh', async (event) => {
+    delete document.body.dataset.paused; // cửa sổ vừa hiện: chạy lại hoạt cảnh nền
     const payload = (event && typeof event.payload === 'string' && event.payload) || 'translate';
     const isManual = payload === 'manual';
     resetResults();

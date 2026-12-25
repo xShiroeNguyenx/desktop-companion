@@ -3,10 +3,10 @@
 //
 // Vì sao: PIXI mặc định vẽ theo tần số quét màn hình. Laptop 120 Hz → pet vẽ
 // 120 khung/giây (kèm MSAA) cả lúc chỉ đứng thở, ngốn ~35% engine 3D của GPU
-// tích hợp (đo 2026-11-05). Đứng yên 30 khung/giây là đủ mượt; người dùng đang
+// tích hợp (đo 2026-11-05). Đứng yên 20 khung/giây là đủ (30 → 20 bớt gần nửa CPU của pet, đo 2026-12-25); người dùng đang
 // rê / kéo / xoay pet thì lên 60 vài giây cho tay cảm thấy nhạy.
 (function (root) {
-  const IDLE_FPS = 30;
+  const IDLE_FPS = 20;
   const ACTIVE_FPS = 60;
   /** Sau lần chạm chuột cuối cùng bao lâu thì về nhịp nghỉ (ms). */
   const ACTIVE_HOLD_MS = 3000;

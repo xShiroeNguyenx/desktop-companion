@@ -18,7 +18,8 @@
   Nên: chỉ hoạt cảnh transform / opacity (GPU tự trượt, không tính lại bố
   cục / vẽ lại), và hạ nhịp bằng steps() về ~10–12 khung/giây. steps() áp cho
   TỪNG đoạn keyframe, nên rơi và mờ là hai hoạt cảnh riêng, mỗi đoạn tự chọn
-  số bước theo độ dài của nó.
+  số bước theo độ dài của nó. js/slow-anim.js còn dừng các hoạt cảnh này và tự
+  đẩy ~12 lần/giây, vì riêng steps() vẫn bắt trình duyệt chạy ở 120 Hz.
 */
 
 .deco {

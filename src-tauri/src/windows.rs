@@ -581,6 +581,8 @@ fn off_thread(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
 pub fn close_panel(app: &AppHandle, label: &str) {
     if let Some(w) = app.get_webview_window(label) {
         let _ = w.hide();
+        // Bảng dựng sẵn (popup) dừng hoạt cảnh nền: WebView2 không tự biết cửa sổ đã ẩn.
+        let _ = app.emit_to(label, "panel-hidden", ());
     }
     // Đóng bảng đang giữ pet: trả pet về chỗ cũ, cho click vào lại.
     undock_pet_from(app, label);

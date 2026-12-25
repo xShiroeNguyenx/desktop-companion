@@ -345,7 +345,8 @@ body.model-rotating .character-wrapper {
   height: 6px;
   border-radius: 50%;
   background: #4caf50;
-  animation: pulse 2s ease-in-out infinite;
+  /* Đứng yên: nhấp nháy ở đây bắt cả cửa sổ pet ghép lại theo tần số quét màn hình
+     (120 Hz), tốn gấp đôi CPU của pet (đo 2026-12-25). */
   box-shadow: 0 0 6px rgba(76, 175, 80, 0.6);
 }
 
@@ -381,11 +382,6 @@ body.model-rotating .character-wrapper {
 @keyframes sparkleUp {
   0% { transform: translateY(0) scale(1); opacity: 1; }
   100% { transform: translateY(-60px) scale(0.3) rotate(180deg); opacity: 0; }
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(0.85); }
 }
 
 @keyframes spin {

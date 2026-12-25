@@ -200,6 +200,47 @@ test('nextStep: số kế tiếp, hoàn tác thì dùng lại số vừa bỏ', 
   assert.equal(S.nextStep(shapes), 2);
 });
 
+test('squareEnd: hình tròn đều theo cạnh dài, kéo hướng nào cũng được', () => {
+  assert.deepEqual(S.squareEnd(10, 10, 50, 30), [50, 50]);
+  assert.deepEqual(S.squareEnd(100, 100, 90, 40), [40, 40]);
+  assert.deepEqual(S.squareEnd(100, 100, 130, 40), [160, 40]);
+});
+
+test('sticker: đổi cỡ có giới hạn, giữ tỉ lệ', () => {
+  assert.ok(S.stepSticker(140, 1) > 140);
+  assert.ok(S.stepSticker(140, -1) < 140);
+  assert.equal(S.stepSticker(S.STICKER_MAX, 1), S.STICKER_MAX);
+  assert.equal(S.stepSticker(S.STICKER_MIN, -1), S.STICKER_MIN);
+  assert.deepEqual(S.fitSize(400, 200, 100), { w: 100, h: 50 });
+});
+
+test('stickerAt: lấy cái trên cùng, bỏ qua nét khác', () => {
+  const a = { type: 'sticker', x: 50, y: 50, w: 40, h: 40 };
+  const b = { type: 'sticker', x: 60, y: 60, w: 40, h: 40 };
+  const shapes = [a, b, { type: 'rect', x1: 0, y1: 0, x2: 99, y2: 99 }];
+  assert.equal(S.stickerAt(shapes, 60, 60), b);
+  assert.equal(S.stickerAt(shapes, 32, 32), a);
+  assert.equal(S.stickerAt(shapes, 5, 5), null);
+});
+
+test('panelPos: cạnh cột công cụ, không tràn màn hình', () => {
+  const p = { w: 400, h: 280 };
+  assert.deepEqual(S.panelPos({ x: 100, y: 50, w: 44, h: 500 }, 300, p, 1920, 1080, 8), { x: 152, y: 300 });
+  assert.deepEqual(S.panelPos({ x: 1800, y: 50, w: 44, h: 500 }, 1000, p, 1920, 1080, 8), { x: 1392, y: 800 });
+});
+
+test('covers: phần bị che không được đưa cho bộ đọc chữ', () => {
+  assert.equal(S.covers({ type: 'blur' }), true);
+  assert.equal(S.covers({ type: 'sticker' }), true);
+  assert.equal(S.covers({ type: 'rect' }), false);
+});
+
+test('đủ file sticker cho bảng chọn', () => {
+  const dir = require('node:path').join(__dirname, '../media/shot/stickers');
+  const want = Array.from({ length: S.STICKER_COUNT }, (_, i) => String(i + 1).padStart(2, '0') + '.webp');
+  assert.deepEqual(require('node:fs').readdirSync(dir).sort(), want);
+});
+
 test('inkOn: số trong vòng luôn tương phản với màu vòng', () => {
   assert.equal(S.inkOn('#ffffff'), '#111111');
   assert.equal(S.inkOn('#ffcc00'), '#111111');

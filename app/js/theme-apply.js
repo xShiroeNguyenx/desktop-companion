@@ -17,8 +17,19 @@
     DC.invoke('collection_get').then(apply).catch((e) => DC.log('[theme] collection_get: ' + e));
   }
 
+  // Tuyết / hạt nền (body::before, ::after): 20 lần/giây là đủ cho thứ trôi rất chậm. Chỉ
+  // đụng tới hai lớp này, không đụng hoạt cảnh khác của trang. data-paused: xem popup.html.
+  function slowBackground() {
+    window.SlowAnim.watch(document.body, {
+      fps: 20,
+      pick: (a) => a.effect.target === document.body && !!a.effect.pseudoElement,
+      active: () => !document.body.dataset.paused,
+    });
+    refresh();
+  }
+
   window.ThemeApply = { refresh };
   DC.listen('collection-changed', (e) => apply(e && e.payload));
-  if (document.body) refresh();
-  else document.addEventListener('DOMContentLoaded', refresh);
+  if (document.body) slowBackground();
+  else document.addEventListener('DOMContentLoaded', slowBackground);
 })();
