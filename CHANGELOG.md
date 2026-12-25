@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.14] - 2026-12-25
+
+### Changed
+- **New icons for the screenshot tool.** The toolbars and the pinned-image buttons now share one
+  purple neon set, with larger buttons that are easier to hit.
+
 ## [0.12.13] - 2026-12-24
 
 ### Changed
@@ -1353,6 +1359,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   providers, and a customizable capture hotkey.
 - Landing page published to GitHub Pages.
 
+[0.12.14]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.14
 [0.12.13]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.13
 [0.12.12]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.12
 [0.12.11]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.11

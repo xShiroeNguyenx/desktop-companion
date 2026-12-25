@@ -35,8 +35,8 @@
     }
     .bar.show { display: flex; }
     .bar button {
-      width: 30px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 7px;
-      background: transparent; color: inherit; font-size: 15px; line-height: 1; cursor: pointer;
+      width: 34px; height: 34px; padding: 0; border: 1px solid transparent; border-radius: 7px;
+      background: transparent; color: inherit; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
     }
     .bar button:hover { background: rgba(255, 255, 255, 0.14); }
@@ -45,7 +45,7 @@
     .bar .sep { width: 1px; height: 20px; margin: 0 3px; background: rgba(255, 255, 255, 0.18); }
     .bar .swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); }
     .bar .swatch.on { border-color: #fff; box-shadow: 0 0 0 2px #ff73ab; background-clip: padding-box; }
-    .bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .bar button img { width: 27px; height: 27px; display: block; pointer-events: none; }
     /* Cột đứng: công cụ vẽ + màu + hoàn tác. */
     #tools { flex-direction: column; }
     #tools .sep { width: 20px; height: 1px; margin: 3px 0; }
@@ -83,28 +83,28 @@
 
   <!-- Hai thanh cạnh vùng chọn: cột đứng để vẽ, hàng ngang để dùng ảnh. -->
   <div id="tools" class="bar" role="toolbar" aria-orientation="vertical">
-    <button type="button" data-tool="pen" title="Bút vẽ" data-i18n-title="shot.pen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 16.5l1-4L13.5 3.5l3 3L7.5 15.5z"/><path d="M11.5 5.5l3 3"/></svg></button>
-    <button type="button" data-tool="line" title="Đường thẳng (giữ Shift: ngang / dọc / chéo)" data-i18n-title="shot.line"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16L16 4"/></svg></button>
-    <button type="button" data-tool="arrow" title="Mũi tên (giữ Shift: ngang / dọc / chéo)" data-i18n-title="shot.arrow"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 16.5L15 5"/><path d="M8.5 4H16v7.5" /></svg></button>
-    <button type="button" data-tool="rect" title="Khung chữ nhật" data-i18n-title="shot.rect"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10" rx="0.5"/></svg></button>
-    <button type="button" data-tool="marker" title="Bút dạ quang" data-i18n-title="shot.marker"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 10.5l6-7 4 3.5-6 7H8z"/><path d="M7 10.5L8 14l-2 2H3.5z" fill="currentColor"/><path d="M10 17.5h7"/></svg></button>
-    <button type="button" data-tool="text" title="Chữ" data-i18n-title="shot.text"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6V4h11v2M10 4v12M7.5 16h5"/></svg></button>
-    <button type="button" data-tool="step" title="Đánh số bước (bấm để đặt 1, 2, 3…)" data-i18n-title="shot.step"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8.5 7.8L10.4 6.5v7"/></svg></button>
-    <button type="button" data-tool="blur" title="Làm mờ vùng nhạy cảm" data-i18n-title="shot.blur"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="1"/><path d="M3 3h4.7v4.7H3zM12.3 3H17v4.7h-4.7zM7.7 7.7h4.6v4.6H7.7zM3 12.3h4.7V17H3zM12.3 12.3H17V17h-4.7z" fill="currentColor" stroke="none"/></svg></button>
+    <button type="button" data-tool="pen" title="Bút vẽ" data-i18n-title="shot.pen"><img src="media/shot/pen.png" alt="" draggable="false" /></button>
+    <button type="button" data-tool="line" title="Đường thẳng (giữ Shift: ngang / dọc / chéo)" data-i18n-title="shot.line"><img src="media/shot/line.png" alt="" draggable="false" /></button>
+    <button type="button" data-tool="arrow" title="Mũi tên (giữ Shift: ngang / dọc / chéo)" data-i18n-title="shot.arrow"><img src="media/shot/arrow.png" alt="" draggable="false" /></button>
+    <button type="button" data-tool="rect" title="Khung chữ nhật" data-i18n-title="shot.rect"><img src="media/shot/rect.png" alt="" draggable="false" /></button>
+    <button type="button" data-tool="marker" title="Bút dạ quang" data-i18n-title="shot.marker"><img src="media/shot/marker.png" alt="" draggable="false" /></button>
+    <button type="button" data-tool="text" title="Chữ" data-i18n-title="shot.text"><img src="media/shot/text.png" alt="" draggable="false" /></button>
+    <button type="button" data-tool="step" title="Đánh số bước (bấm để đặt 1, 2, 3…)" data-i18n-title="shot.step"><img src="media/shot/step.png" alt="" draggable="false" /></button>
+    <button type="button" data-tool="blur" title="Làm mờ vùng nhạy cảm" data-i18n-title="shot.blur"><img src="media/shot/blur.png" alt="" draggable="false" /></button>
     <span class="sep"></span>
     <span id="colors"></span>
     <span class="sep"></span>
-    <button type="button" id="undoBtn" title="Hoàn tác (Ctrl+Z)" data-i18n-title="shot.undo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4L3.5 7.5 7 11"/><path d="M3.5 7.5H12a4.5 4.5 0 010 9H7"/></svg></button>
+    <button type="button" id="undoBtn" title="Hoàn tác (Ctrl+Z)" data-i18n-title="shot.undo"><img src="media/shot/undo.png" alt="" draggable="false" /></button>
   </div>
   <div id="toolbar" class="bar" role="toolbar">
-    <button type="button" id="aiBtn" style="display:none;" title="Dịch chữ trong ảnh, đọc bằng AI: mọi ngôn ngữ (gửi vùng ảnh tới nhà cung cấp AI)" data-i18n-title="shot.aiToggle">🤖</button>
-    <button type="button" id="ocrBtn" title="Dịch chữ trong ảnh" data-i18n-title="shot.ocrTranslate">🌐</button>
-    <button type="button" id="textBtn" title="Chép chữ trong ảnh" data-i18n-title="shot.ocrCopy">📄</button>
-    <button type="button" id="pinBtn" title="Ghim ảnh lên màn hình" data-i18n-title="shot.pin">📌</button>
+    <button type="button" id="aiBtn" style="display:none;" title="Dịch chữ trong ảnh, đọc bằng AI: mọi ngôn ngữ (gửi vùng ảnh tới nhà cung cấp AI)" data-i18n-title="shot.aiToggle"><img src="media/shot/ai.png" alt="" draggable="false" /></button>
+    <button type="button" id="ocrBtn" title="Dịch chữ trong ảnh" data-i18n-title="shot.ocrTranslate"><img src="media/shot/translate.png" alt="" draggable="false" /></button>
+    <button type="button" id="textBtn" title="Chép chữ trong ảnh" data-i18n-title="shot.ocrCopy"><img src="media/shot/copy-text.png" alt="" draggable="false" /></button>
+    <button type="button" id="pinBtn" title="Ghim ảnh lên màn hình" data-i18n-title="shot.pin"><img src="media/shot/pin.png" alt="" draggable="false" /></button>
     <span class="sep"></span>
-    <button type="button" id="copyBtn" title="Chép vào clipboard (Ctrl+C)" data-i18n-title="shot.copy">📋</button>
-    <button type="button" id="saveBtn" title="Lưu thành file (Ctrl+S)" data-i18n-title="shot.save">💾</button>
-    <button type="button" id="closeBtn" title="Đóng (Esc)" data-i18n-title="shot.close">✕</button>
+    <button type="button" id="copyBtn" title="Chép vào clipboard (Ctrl+C)" data-i18n-title="shot.copy"><img src="media/shot/copy.png" alt="" draggable="false" /></button>
+    <button type="button" id="saveBtn" title="Lưu thành file (Ctrl+S)" data-i18n-title="shot.save"><img src="media/shot/save.png" alt="" draggable="false" /></button>
+    <button type="button" id="closeBtn" title="Đóng (Esc)" data-i18n-title="shot.close"><img src="media/shot/close.png" alt="" draggable="false" /></button>
   </div>
   <div id="status" role="status"></div>
 

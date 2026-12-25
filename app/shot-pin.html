@@ -18,10 +18,11 @@
     #tools { position: fixed; top: 4px; right: 4px; display: flex; gap: 3px; opacity: 0; transition: opacity 0.12s; }
     body:hover #tools { opacity: 1; }
     #tools button {
-      width: 24px; height: 24px; padding: 0; border-radius: 6px; cursor: pointer;
+      width: 26px; height: 26px; padding: 0; border-radius: 6px; cursor: pointer;
       border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(20, 20, 28, 0.85); color: #fff;
       font-size: 12px; line-height: 1; display: flex; align-items: center; justify-content: center;
     }
+    #tools button img { width: 20px; height: 20px; display: block; pointer-events: none; }
     #tools button:hover { border-color: #ff73ab; }
   </style>
 </head>
@@ -29,8 +30,8 @@
   <img id="pic" alt="" draggable="false" />
   <div id="edge"></div>
   <div id="tools">
-    <button type="button" id="copyBtn" title="Chép ảnh" data-i18n-title="shotpin.copy">📋</button>
-    <button type="button" id="closeBtn" title="Gỡ ghim (Esc hoặc bấm đúp)" data-i18n-title="shotpin.close">✕</button>
+    <button type="button" id="copyBtn" title="Chép ảnh" data-i18n-title="shotpin.copy"><img src="media/shot/copy.png" alt="" draggable="false" /></button>
+    <button type="button" id="closeBtn" title="Gỡ ghim (Esc hoặc bấm đúp)" data-i18n-title="shotpin.close"><img src="media/shot/close.png" alt="" draggable="false" /></button>
   </div>
 
   <script src="js/tauri-api.js"></script>

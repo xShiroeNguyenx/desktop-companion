@@ -23,8 +23,12 @@
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   $('closeBtn').addEventListener('click', close);
 
+  // Chép xong thì nút hiện ✓ / ⚠ một lúc rồi trả lại hình.
+  const copyIcon = $('copyBtn').firstElementChild;
+  let iconTimer = 0;
   $('copyBtn').addEventListener('click', async () => {
     const btn = $('copyBtn');
+    clearTimeout(iconTimer);
     try {
       await invoke('shotpin_copy');
       btn.textContent = '✓';
@@ -32,7 +36,7 @@
       log('[shotpin] copy: ' + e);
       btn.textContent = '⚠';
     }
-    setTimeout(() => { btn.textContent = '📋'; }, 1200);
+    iconTimer = setTimeout(() => btn.replaceChildren(copyIcon), 1200);
   });
 
   (async function boot() {
