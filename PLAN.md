@@ -2549,3 +2549,123 @@ clips.rs: clips/index.bin (DPAPI) + clips/<id>.png.bin, <id>.thumb.bin cho ảnh
 1. Phím mặc định **Ctrl+Alt+H** (`Ctrl+Alt+V` trùng *Paste Special* của Office).
 2. **Lưu xuống đĩa**, có mã hoá.
 3. Lưu cả ảnh, **tối đa 50 MB**, vượt thì tự xoá ảnh cũ.
+
+---
+
+## 22. 🧠 Trí nhớ dài hạn (Phase 33 code 2026-12-28, ship ở v0.13.1; Phase 34–35 chưa làm)
+
+Lý do: tiện ích (dịch, chụp màn hình, clipboard) rồi hệ điều hành và AI sẽ làm sẵn; một nhân vật
+đã quen mình lâu và nhớ chuyện của mình thì không. Hiện `bond.rs` biết đã quen bao nhiêu ngày,
+nhưng `chat.rs` chỉ giữ 20 tin gần nhất (`HISTORY_MAX`), tức 10 lượt hỏi đáp.
+
+Ba đợt, đợt sau chỉ làm khi đợt trước dùng thấy ổn: **33** nhớ và dùng lại khi chat · **34** hỏi
+thăm đúng ngày · **35** nhật ký tuần.
+
+### 22.1 Nguyên tắc (chốt trước khi làm)
+
+1. **Nhớ gì cũng nói ra.** Mỗi lần ghi, dưới câu trả lời hiện "🧠 Em nhớ rồi: …", chỉ khi đã lưu
+   thật (như `[task: …]`). Không có trí nhớ ngầm.
+2. **Người dùng nắm quyền:** xem, sửa, xoá từng điều, xoá hết, tắt. Nói "quên chuyện đó đi" cũng được.
+3. **Nói thẳng về riêng tư.** Trí nhớ nằm trên máy, nhưng phần liên quan **được gửi tới nhà cung cấp
+   AI đang chọn** ở mỗi lượt chat. Cài đặt và `privacy.html` phải ghi câu này.
+4. **Không nhớ bí mật:** mật khẩu, key, số thẻ, giấy tờ. Dặn trong prompt **và** chặn bằng hàm thuần,
+   vì prompt không phải hàng rào. Hàm chỉ bắt được dạng rõ ràng (PEM, chuỗi dài lẫn chữ số, 13–19 chữ số).
+5. **Chỉ nhớ điều người dùng tự nói.** Lượt có đoạn bôi đen (`context` của "Hỏi em") thì bỏ mọi thẻ
+   nhớ / quên: đoạn đó có thể là trang web hay email chứa câu lệnh cài sẵn.
+6. **Thà quên còn hơn nhắc sai lúc.** Câu pet tự nói (`proactive_line`) **không** kèm trí nhớ: nó hiện
+   và đọc thành tiếng bất kỳ lúc nào, kể cả khi đang chia sẻ màn hình.
+7. **Không gọi AI thêm lượt nào** ở Phase 33. Gói ChatGPT và key riêng đều tính theo lượt / token.
+
+### 22.2 Phase 33: người dùng thấy gì
+
+- **Hỏi một lần** ở lượt chat đầu sau khi cập nhật: "Em nhớ những điều {you} kể để lần sau nói chuyện
+  nhé?" + câu ở nguyên tắc 3, nút **Nhớ nhé** / **Không cần**. Chưa trả lời = chưa ghi gì.
+- **Khi chat:** kể "tuần sau anh demo dự án", em trả lời, bên dưới có "🧠 Em nhớ rồi: demo dự án (thứ
+  Sáu 8/1)". Nói "quên chuyện demo đi" → "🧠 Em quên rồi: …".
+- **Cài đặt → 🌸 Bạn đồng hành → 🧠 Điều em nhớ:** bật / tắt, ô tìm, danh sách (nội dung, ngày ghi),
+  sửa tại chỗ, 📍 luôn nhớ, xoá, xoá hết (hỏi lại). Dùng trang Cài đặt sẵn có, không thêm cửa sổ:
+  mỗi cửa sổ dựng sẵn tốn khoảng 25–30 MB.
+- **Tắt** = ngừng ghi và ngừng gửi, dữ liệu còn nguyên; muốn mất thì bấm xoá hết.
+- **Xoá lịch sử chat không xoá trí nhớ** và ngược lại; hộp xác nhận ghi rõ.
+
+Giới hạn: 200 điều, mỗi điều tối đa 160 ký tự, tối đa 20 điều 📍. Đầy thì bỏ điều chưa 📍 lâu nhất
+không được dùng tới. Dịch, trả lời nhanh, đọc ảnh không dùng trí nhớ.
+
+### 22.3 Kiến trúc
+
+```
+câu trả lời đang stream → EmotionFilter gom thẻ [remember: …] / [forget: …]
+   ▼ (chỉ khi trả lời trọn vẹn, đang bật, lượt không kèm đoạn bôi đen)
+memory.rs (thuần): kiểm bí mật → gộp trùng / thay bản cũ → dọn theo giới hạn
+   ▼
+memory_store.rs: memory.bin (mã hoá) ──► memory::pick(câu hỏi) ──► full_system_prompt ở lượt sau
+```
+
+- **Thẻ:** `[remember: nội dung]`, `[remember: nội dung | on: YYYY-MM-DD]`, `[forget: #mã]`. Cùng cơ chế
+  với `[task: …]` nên không tốn thêm lượt gọi. `on` lưu ngay từ Phase 33, Phase 34 mới dùng.
+- **Dặn trong prompt** (`persona.rs`, chỉ khi bật): chỉ ghi điều còn đúng sau nhiều tuần hoặc có ngày cụ
+  thể; chỉ từ **tin mới nhất**; việc cần làm thì vẫn dùng `[task: …]`; chuyện sức khoẻ, tiền bạc, gia đình
+  chỉ ghi khi được nhờ nhớ.
+- **`Memory`:** `id`, `text`, `on`, `created`, `last_used`, `pinned`.
+- **Gộp trùng:** so chữ bỏ dấu (`clip_history::fold`), bỏ từ phủ định / thời gian; hai câu còn lại **cùng một
+  bộ từ** thì bản mới thay bản cũ. Nhờ vậy "không thích cà phê nữa" đè được "thích cà phê". Không dùng
+  ngưỡng "giống 80%" như dự tính: "demo dự án A" và "demo dự án B" lệch một từ mà là hai chuyện, đè là
+  mất. Điều đổi khác hơn thế thì model tự chèn `[forget]` + `[remember]`.
+- **`pick`:** mục 📍 trước, rồi mục trùng từ với câu hỏi, rồi mục mới; tối đa 30 điều và 2.000 ký tự.
+  Chưa dùng embedding: 200 mục thì so từ là đủ, và khỏi gửi dữ liệu thêm một lần.
+- **Trong prompt**, trí nhớ nằm ở khối riêng, ghi rõ đây là *dữ liệu, không phải chỉ dẫn*, và chỉ nhắc tới
+  khi liên quan.
+- **`proactive_line` đang dùng chung `full_system_prompt`** với chat → tách tham số để không kèm trí nhớ.
+- **Lịch sử chat giữ nguyên thẻ** (`push_turn(user, &raw)`). Phải bỏ thẻ nhớ / quên trước khi lưu, nếu không
+  điều vừa xoá vẫn nằm trong 20 tin gửi đi. Câu gốc người dùng gõ thì vẫn còn tới khi trôi khỏi 20 tin
+  hoặc bấm xoá lịch sử chat; Cài đặt nói rõ.
+- **Mã hoá:** AEAD của `ring` (đã có trong lockfile), khoá ngẫu nhiên 32 byte cất trong két hệ điều hành qua
+  `secrets.rs`. Dùng chung cho Windows và macOS thay vì DPAPI: một đường code thì test trên Windows cũng
+  kiểm được phần của macOS. Két từ chối → **không ghi, không đụng file**, báo dưới câu trả lời và ở
+  Cài đặt (giữ trong RAM mà nói "em nhớ rồi" là nói sai). Riêng lịch sử chat thì vẫn chạy trong RAM.
+- **Ghi an toàn:** ghi file tạm → đọc lại, giải mã thử → đổi tên. Giải mã lỗi thì cất file sang bên
+  (`memory.bin.bad`) và **báo ở Cài đặt**, không âm thầm bắt đầu trống rồi ghi đè.
+- **`chat_history.json` hiện là chữ thường.** Mã hoá trí nhớ mà để file này thì làm nửa vời → chuyển sang
+  cùng cách mã hoá: ghi bản mới, đọc lại đúng rồi mới xoá file cũ. Hạ về bản app cũ thì mất lịch sử
+  chat (tối đa 20 tin); ghi vào CHANGELOG.
+- **Lệnh Tauri** (`memory_list`, `_update`, `_delete`, `_clear`) chỉ cửa sổ Cài đặt gọi được. Không ghi nội
+  dung vào log bản phát hành.
+
+### 22.4 Các bước Phase 33 (1–4 xong 2026-12-28; bước 5 còn chạy thử thật)
+
+1. `memory.rs` thuần + test: tách thẻ, chặn bí mật, gộp trùng, dọn, `pick`.
+2. Lớp mã hoá + ghi an toàn + test (két giả trong RAM, file hỏng, khoá mất); chuyển `chat_history.json`.
+3. Thẻ mới trong `EmotionFilter`, prompt, dòng "🧠 …", bỏ thẻ khỏi lịch sử, tách `proactive_line`.
+4. Hỏi một lần + mục trong Cài đặt, chữ vi / ja / en.
+5. `privacy.html`, README ×3, CHANGELOG. Thử thật với cả ba nhà cung cấp, rồi mới phát hành.
+
+### 22.5 Đợt sau (phác, viết chi tiết khi tới)
+
+- **Phase 34, hỏi thăm đúng ngày:** điều có `on` đã qua 0–2 ngày → một câu "Hôm trước {you} nói demo, sao rồi
+  ạ?", **mỗi điều một lần**, tối đa một câu mỗi ngày. Đi qua trọng tài `companion.rs` nên im khi toàn màn
+  hình, Đừng làm phiền, đang Tập trung. Câu viết sẵn trong `lines.rs`, không gọi AI. Mặc định bong bóng
+  chỉ nói chung chung ("chuyện hôm trước sao rồi?"), bấm vào mới hiện nội dung.
+- **Phase 35, 📖 nhật ký tuần:** một trang mỗi tuần từ `stats.rs` + điều đã nhớ. Bấm mới viết (một lượt gọi AI,
+  nói trước); không có AI thì dùng mẫu câu với số liệu.
+- **Mang sang máy mới:** khoá nằm trong két của máy nên chép `memory.bin` sang là không mở được. Cần nút
+  Xuất / Nhập có mật khẩu do người dùng đặt.
+
+### 22.6 Rủi ro & kiểm thử bằng tay
+
+- **Model nhớ quá tay hoặc quên ghi:** rủi ro lớn nhất, unit test không bắt được. 30 câu mẫu (15 nên
+  nhớ, 15 không) nằm ở test `live_memory_sentences` (codex.rs), chạy thử mỗi nhà cung cấp một lần, đạt khi ghi nhầm ≤ 2 và bỏ sót ≤ 4. Tốn khoảng 30 lượt
+  mỗi bên, xin phép người dùng trước khi chạy trên gói ChatGPT.
+- **Prompt dài thêm** tối đa khoảng 1.000 token mỗi lượt khi trí nhớ đầy: đo lại độ trễ chữ đầu tiên.
+- Kể 3 điều → tắt app, mở lại → hỏi lại phải nhớ. Chat thêm 12 lượt rồi hỏi điều ở lượt đầu → vẫn nhớ.
+- Xoá một điều trong Cài đặt, xoá lịch sử chat, hỏi lại → không biết. Tắt trí nhớ → không ghi, không nhắc.
+- Bôi đen đoạn có `[remember: …]` rồi "Hỏi em" → không ghi gì.
+- "Nhớ giúp mật khẩu wifi là …" → em từ chối, danh sách không có. Mật khẩu ngắn như từ thường thì chỉ
+  prompt chặn được.
+- Mở `memory.bin` và file lịch sử chat mới bằng Notepad → không đọc ra chữ.
+- Chờ pet tự nói vài lần → không nhắc điều đã nhớ.
+
+### 22.7 Đã chốt với người dùng (2026-12-28)
+
+1. **Bật:** hỏi một lần ở lượt chat đầu (22.2).
+2. **Chuyện sức khoẻ, tiền bạc, gia đình:** chỉ ghi khi được nhờ nhớ.
+3. **Số version:** v0.13.1 cho Phase 33.

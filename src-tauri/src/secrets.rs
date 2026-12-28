@@ -24,7 +24,7 @@ pub trait Vault {
     fn delete(&self, name: &str) -> Result<(), String>;
 }
 
-struct OsVault;
+pub struct OsVault;
 
 impl Vault for OsVault {
     fn get(&self, name: &str) -> Result<Option<String>, String> {
@@ -143,16 +143,16 @@ pub fn plaintext_fallback() -> Vec<(&'static str, String)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::cell::RefCell;
 
     #[derive(Default)]
-    struct MemVault {
-        items: RefCell<HashMap<String, String>>,
+    pub(crate) struct MemVault {
+        pub(crate) items: RefCell<HashMap<String, String>>,
         /// Ghi báo thành công nhưng không giữ gì.
-        forgetful: bool,
-        broken: bool,
+        pub(crate) forgetful: bool,
+        pub(crate) broken: bool,
     }
 
     impl Vault for MemVault {

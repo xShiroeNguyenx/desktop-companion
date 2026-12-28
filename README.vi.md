@@ -96,8 +96,13 @@ duyệt, Word…).
   Cài đặt → *📸 Chụp màn hình* (gõ `PrintScreen` nếu muốn dùng phím đó).
 - **Trò chuyện với pet** — chuột phải → 💬 **Chat nhanh**. Câu trả lời hiện dần
   từng chữ trong bong bóng, nét mặt pet đổi theo cảm xúc của câu nói. Pet biết giờ
-  và các việc anh chưa làm xong, nhớ 10 lượt gần nhất (chỉ lưu trên máy; 🗑 để xoá),
-  và bấm ⏹ để dừng giữa chừng.
+  và các việc anh chưa làm xong, nhớ 10 lượt gần nhất (lưu trên máy, có mã hoá;
+  🗑 để xoá), và bấm ⏹ để dừng giữa chừng.
+- **🧠 Trí nhớ dài hạn (hỏi trước khi bật)** — kể cho pet nghe bạn thích gì, đang làm dự án
+  nào, hôm nào demo, vài tuần sau pet vẫn nhớ. Mỗi điều ghi lại đều hiện dòng 🧠 dưới câu trả
+  lời; nói "quên chuyện đó đi", hoặc xem, sửa, 📍, xoá trong Cài đặt → *🌸 Bạn đồng hành*.
+  Lưu trên máy, có mã hoá; khi chat, phần liên quan được gửi tới nhà cung cấp AI bạn chọn.
+  Mật khẩu và số thẻ thì pet không ghi.
 - **Hỏi về đoạn đang bôi đen** — chọn 💭 trên menu xoay của bông hoa để mở chat kèm
   sẵn đoạn văn ("giải thích giúp anh", "câu này lịch sự chưa?"…).
 - **Tạo task bằng lời** — "nhắc anh gửi báo cáo trước 5 giờ chiều mai" là task được

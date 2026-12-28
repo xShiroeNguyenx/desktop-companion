@@ -944,6 +944,7 @@
       // Bạn đồng hành
       $('petName').value = s.pet_name || '';
       $('userName').value = s.user_name || '';
+      $('memOn').checked = s.memory_on === true;
       $('messageLanguage').value = ['vi', 'ja', 'en'].includes(s.message_language) ? s.message_language : 'vi';
       $('jaHonorific').value = s.ja_honorific ?? 'さん';
       const pair = `${s.vi_self || 'em'}|${s.vi_user || 'anh'}`;
@@ -1123,6 +1124,7 @@
       hotkey: hotkeyValue,
       custom_models: customModels,
       pet_name: $('petName').value.trim(),
+      memory_on: $('memOn').checked,
       user_name: $('userName').value.trim(),
       vi_self: viPronouns()[0],
       vi_user: viPronouns()[1],

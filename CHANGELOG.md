@@ -6,6 +6,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-28
+
+### Added
+- **🧠 She remembers what you tell her.** Until now she forgot everything after 10 chat turns. After
+  your next chat she asks once whether she may remember; say yes and she keeps things worth
+  remembering (what you like, your projects, dates that matter) and uses them when you chat later.
+  Every time she keeps or forgets something, a 🧠 line under her reply says so.
+- **You stay in control.** Settings → *🌸 Companion* lists everything she remembers: search, edit,
+  📍 always remember, delete one or all, or turn it off. Saying "forget that" in chat works too.
+- **Privacy.** Her memory is kept encrypted on your computer. When you chat, the relevant part is sent
+  to the AI provider you picked, like the rest of the chat. Things that look like passwords, card or ID
+  numbers are not kept, nothing is learned from text you select, and she does not bring memories up
+  when she speaks on her own.
+
+### Changed
+- **Chat history on disk is now encrypted.** It used to be a readable text file. The old file is
+  converted the first time you open this version. If you go back to an older version, that version
+  starts with an empty chat.
+
 ## [0.13.0] - 2026-12-28
 
 ### Added
@@ -1396,6 +1415,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   providers, and a customizable capture hotkey.
 - Landing page published to GitHub Pages.
 
+[0.13.1]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.13.1
 [0.13.0]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.13.0
 [0.12.15]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.15
 [0.12.14]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.14

@@ -4,9 +4,9 @@
 import { vscode } from './core.js';
 
 const LABELS = {
-  vi: { name: 'Tên của em…', ok: 'Đặt tên', later: 'Để sau', you: 'Tên của bạn…', save: 'OK', more: 'Cách khác: mở Cài đặt' },
-  ja: { name: '名前を入力…', ok: '決定', later: 'あとで', you: 'あなたの名前…', save: 'OK', more: 'ほかの呼び方は設定で' },
-  en: { name: 'Type a name…', ok: 'Name me', later: 'Later', you: 'Your name…', save: 'OK', more: 'More options in Settings' },
+  vi: { name: 'Tên của em…', ok: 'Đặt tên', later: 'Để sau', you: 'Tên của bạn…', save: 'OK', more: 'Cách khác: mở Cài đặt', yes: 'Nhớ nhé', no: 'Không cần', note: 'Lưu trên máy này, có mã hoá. Khi chat, phần liên quan được gửi tới nhà cung cấp AI bạn chọn. Xem, xoá, tắt trong Cài đặt.' },
+  ja: { name: '名前を入力…', ok: '決定', later: 'あとで', you: 'あなたの名前…', save: 'OK', more: 'ほかの呼び方は設定で', yes: '覚えて', no: 'いらない', note: 'このパソコンに暗号化して保存。チャット時、関係する内容が選択中の AI プロバイダーに送信されます。設定で確認・削除・オフにできます。' },
+  en: { name: 'Type a name…', ok: 'Name me', later: 'Later', you: 'Your name…', save: 'OK', more: 'More options in Settings', yes: 'Yes, remember', no: 'No thanks', note: 'Kept on this computer, encrypted. When you chat, the relevant part goes to the AI provider you picked. View, delete or turn off in Settings.' },
 };
 const NAME_MAX = 20;
 // Không ai bấm gì thì thẻ tự đóng (coi như bỏ qua, không nói gì thêm).
@@ -61,6 +61,7 @@ function injectStyle() {
     .naming-card .nc-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 6px; }
     .naming-card .nc-later { background: none; color: #9a6a84; padding: 2px 4px; font-weight: 500; }
     .naming-card .nc-later:hover { color: #5b2f47; }
+    .naming-card .nc-note { font-size: 11px; line-height: 1.45; }
     .naming-card .nc-more { font-size: 10.5px; color: #9a6a84; }
     .naming-card .nc-err { margin-top: 5px; font-size: 11px; color: #c43d5c; }
     .naming-card .nc-err:empty { display: none; }
@@ -205,7 +206,28 @@ function askAddress(data) {
   c.appendChild(foot);
 }
 
-/** Xử lý lệnh naming:* từ Rust. Trả true nếu đã xử lý. */
+// Xin phép nhớ những điều người dùng kể (Rust: memory_store.rs), hỏi một lần. Đang có thẻ khác
+// thì thôi và KHÔNG báo đã hỏi: lượt chat sau Rust gửi lại.
+function askMemory(data) {
+  if (card || document.querySelector('.tour-card')) return;
+  const L = labels(data.lang);
+  const c = open(data.text);
+  c.appendChild(el('div', 'nc-note', L.note));
+  const foot = el('div', 'nc-foot');
+  for (const [cls, label, command] of [['nc-later', L.no, 'memory:no'], ['nc-ok', L.yes, 'memory:yes']]) {
+    const b = el('button', cls, label);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      vscode.postMessage({ command });
+      close();
+    });
+    foot.appendChild(b);
+  }
+  c.appendChild(foot);
+  vscode.postMessage({ command: 'memory:asked' });
+}
+
+/** Xử lý lệnh naming:* / memory:ask từ Rust. Trả true nếu đã xử lý. */
 export function handleNamingMessage(data) {
   switch (data && data.command) {
     case 'naming:askName':
@@ -213,6 +235,9 @@ export function handleNamingMessage(data) {
       return true;
     case 'naming:askAddress':
       askAddress(data);
+      return true;
+    case 'memory:ask':
+      askMemory(data);
       return true;
     case 'naming:done':
       close();

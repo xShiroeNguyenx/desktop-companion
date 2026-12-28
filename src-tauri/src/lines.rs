@@ -35,6 +35,16 @@ pub enum Key {
     TaskFailed,
     NameSaved,
     NameFailed,
+    // ── Trí nhớ (memory_store.rs). Biến: {what}, {date}.
+    MemoryAsk,
+    MemoryOn,
+    MemoryOff,
+    MemorySaved,
+    MemorySavedOn,
+    MemoryForgot,
+    MemoryNotFound,
+    MemorySecret,
+    MemoryFailed,
 
     // ── Hạn chót (reminders::Stage). Biến: {task}, {time}, {days}.
     DueToday,
@@ -219,6 +229,15 @@ impl Key {
         Key::TaskFailed,
         Key::NameSaved,
         Key::NameFailed,
+        Key::MemoryAsk,
+        Key::MemoryOn,
+        Key::MemoryOff,
+        Key::MemorySaved,
+        Key::MemorySavedOn,
+        Key::MemoryForgot,
+        Key::MemoryNotFound,
+        Key::MemorySecret,
+        Key::MemoryFailed,
         Key::DueToday,
         Key::DueSoon,
         Key::DueNow,
@@ -338,6 +357,15 @@ impl Key {
             | Key::TaskFailed
             | Key::NameSaved
             | Key::NameFailed
+            | Key::MemoryAsk
+            | Key::MemoryOn
+            | Key::MemoryOff
+            | Key::MemorySaved
+            | Key::MemorySavedOn
+            | Key::MemoryForgot
+            | Key::MemoryNotFound
+            | Key::MemorySecret
+            | Key::MemoryFailed
             | Key::AskAddress
             | Key::TaskSavedDue
             | Key::DueUnparsed
@@ -373,6 +401,8 @@ impl Key {
             | Key::DeletedNote => &["task"],
             Key::TaskFailed => &["task", "err"],
             Key::NameFailed => &["err"],
+            Key::MemorySaved | Key::MemoryForgot => &["what"],
+            Key::MemorySavedOn => &["what", "date"],
             Key::DueToday | Key::EventToday | Key::TaskSavedDue => &["task", "time"],
             Key::Overdue => &["task", "days"],
             Key::DueEarly => &["task", "days", "date"],
@@ -558,6 +588,43 @@ pub fn templates(key: Key, lang: Lang) -> &'static [&'static str] {
         (NameFailed, Vi) => &["⚠️ Không đổi được tên: {err}"],
         (NameFailed, Ja) => &["⚠️ 名前を変えられなかった：{err}"],
         (NameFailed, En) => &["⚠️ Couldn't change my name: {err}"],
+
+        // ── Trí nhớ ─────────────────────────────────────────────────────────
+        (MemoryAsk, Vi) => &["{Me} nhớ những điều {you} kể để lần sau nói chuyện nhé?"],
+        (MemoryAsk, Ja) => &["{you}が話してくれたこと、覚えておいてもいい？"],
+        (MemoryAsk, En) => &["May I remember the things you tell me for next time?"],
+
+        (MemoryOn, Vi) => &["Dạ, từ giờ {me} nhớ nha~ Nhớ gì {me} cũng nói cho {you} biết 🧠"],
+        (MemoryOn, Ja) => &["うん、これからは覚えておくね～覚えたことはちゃんと伝えるよ🧠"],
+        (MemoryOn, En) => &["Okay, I'll remember from now on~ I'll always tell you what I keep 🧠"],
+
+        (MemoryOff, Vi) => &["Dạ, {me} không ghi gì đâu. Đổi ý thì {you} bật trong Cài đặt nha~"],
+        (MemoryOff, Ja) => &["わかった、何も記録しないね。気が変わったら設定でオンにしてね～"],
+        (MemoryOff, En) => &["Alright, I won't keep anything. You can turn it on in Settings any time~"],
+
+        (MemorySaved, Vi) => &["🧠 {Me} nhớ rồi: {what}"],
+        (MemorySaved, Ja) => &["🧠 覚えたよ：{what}"],
+        (MemorySaved, En) => &["🧠 I'll remember: {what}"],
+
+        (MemorySavedOn, Vi) => &["🧠 {Me} nhớ rồi: {what} (ngày {date})"],
+        (MemorySavedOn, Ja) => &["🧠 覚えたよ：{what}（{date}）"],
+        (MemorySavedOn, En) => &["🧠 I'll remember: {what} ({date})"],
+
+        (MemoryForgot, Vi) => &["🧠 {Me} quên rồi: {what}"],
+        (MemoryForgot, Ja) => &["🧠 忘れたよ：{what}"],
+        (MemoryForgot, En) => &["🧠 Forgotten: {what}"],
+
+        (MemoryNotFound, Vi) => &["❓ {Me} không chắc là điều nào nên chưa quên gì. {You} xoá trong Cài đặt → 🌸 giúp {me} nha."],
+        (MemoryNotFound, Ja) => &["❓ どのことか分からなくて、まだ何も忘れてないよ。設定 → 🌸 で消してね。"],
+        (MemoryNotFound, En) => &["❓ I'm not sure which one you mean, so nothing was forgotten. You can delete it in Settings → 🌸."],
+
+        (MemorySecret, Vi) => &["🙈 {Me} không ghi điều này vì trông giống mật khẩu, mã hoặc số giấy tờ."],
+        (MemorySecret, Ja) => &["🙈 パスワードや番号のように見えるので、これは記録しなかったよ。"],
+        (MemorySecret, En) => &["🙈 I didn't keep that because it looks like a password, code or ID number."],
+
+        (MemoryFailed, Vi) => &["⚠️ {Me} chưa lưu được trí nhớ. Xem lý do ở Cài đặt → 🌸 Bạn đồng hành."],
+        (MemoryFailed, Ja) => &["⚠️ 記憶を保存できなかったよ。理由は設定 → 🌸 で確認してね。"],
+        (MemoryFailed, En) => &["⚠️ I couldn't save my memory. See why in Settings → 🌸."],
 
         // ── Hạn chót ────────────────────────────────────────────────────────
         (DueToday, Vi) => &[

@@ -20,6 +20,9 @@ mod companion;
 mod focus;
 mod launcher;
 mod lines;
+mod memory;
+mod memory_store;
+mod sealed;
 mod links;
 mod miu_sets;
 mod model_dl;
@@ -326,6 +329,8 @@ fn pet_command(app: AppHandle, payload: Value) {
         }
         // Thẻ đặt tên / chọn xưng hô trên bubble của pet.
         "naming:setName" | "naming:later" | "naming:setAddress" => naming::handle(&app, cmd, &payload),
+        // Thẻ "em nhớ những điều bạn kể nhé?" (memory_store.rs).
+        "memory:asked" | "memory:yes" | "memory:no" => memory_store::handle(&app, cmd),
         // Menu Âm thanh → 💬 Ngôn ngữ chữ: lưu lại để câu nói + chat theo nó.
         "setMessageLanguage" => {
             let code = payload.get("messageLanguage").and_then(|l| l.as_str()).unwrap_or("vi");
@@ -886,6 +891,10 @@ fn main() {
             commands::clips_hide,
             commands::clips_status,
             commands::clips_action,
+            commands::memory_list,
+            commands::memory_edit,
+            commands::memory_delete,
+            commands::memory_clear,
             commands::launcher_data,
             commands::launcher_hide,
             commands::launcher_resize,

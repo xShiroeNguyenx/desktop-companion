@@ -847,7 +847,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-companion"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -857,6 +857,7 @@ dependencies = [
  "minisign-verify",
  "png 0.18.1",
  "reqwest 0.12.28",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::lines::{self, Key};
-use crate::{llm, persona, reminders, store, taskref, tts};
+use crate::{llm, memory, memory_store, persona, reminders, store, taskref, tts};
 
 /// Tên biểu cảm model được phép dùng. Phải khớp với bảng EXPRESSIONS trong
 /// app/media/webview/expression.js (preset tham số Cubism, chạy với mọi model).
@@ -37,6 +37,11 @@ const NAME_PREFIX: &str = "name:";
 /// Thẻ đánh dấu xong / xoá task trong danh sách: `[done: #4821]`, `[delete: #4821]`.
 const DONE_PREFIX: &str = "done:";
 const DELETE_PREFIX: &str = "delete:";
+/// Thẻ trí nhớ (memory.rs): `[remember: … | on: YYYY-MM-DD]`, `[forget: m4821]`. Cho dài hơn
+/// thẻ task: quá giới hạn thì cả thẻ lộ ra thành chữ, còn memory::clean_text tự cắt gọn.
+const REMEMBER_PREFIX: &str = "remember:";
+const FORGET_PREFIX: &str = "forget:";
+const MEMORY_TAG_MAX_CHARS: usize = 400;
 
 /// Persona gửi model: dựng theo tên pet, xưng hô và ngôn ngữ đang chọn.
 pub fn system_prompt(settings: &store::Settings) -> String {
@@ -133,6 +138,8 @@ pub struct EmotionFilter {
     names: Vec<String>,
     done: Vec<String>,
     deleted: Vec<String>,
+    remember: Vec<String>,
+    forget: Vec<String>,
 }
 
 /// Nội dung thẻ `[<prefix> ...]` (phần trong ngoặc, đã bỏ "[") hoặc None.
@@ -158,7 +165,13 @@ impl EmotionFilter {
                         || [NAME_PREFIX, DONE_PREFIX, DELETE_PREFIX]
                             .iter()
                             .any(|p| tag_body(&tag[1..], p).is_some());
-                    let limit = if long_tag { TASK_TAG_MAX_CHARS } else { TAG_MAX_CHARS };
+                    let memory_tag =
+                        [REMEMBER_PREFIX, FORGET_PREFIX].iter().any(|p| tag_body(&tag[1..], p).is_some());
+                    let limit = match (memory_tag, long_tag) {
+                        (true, _) => MEMORY_TAG_MAX_CHARS,
+                        (_, true) => TASK_TAG_MAX_CHARS,
+                        _ => TAG_MAX_CHARS,
+                    };
                     if ch == ']' {
                         let key = tag[1..].trim().to_lowercase();
                         if let Some(body) = task_tag_body(&tag[1..]) {
@@ -183,6 +196,18 @@ impl EmotionFilter {
                         if let Some(body) = tag_body(&tag[1..], DELETE_PREFIX) {
                             if !body.is_empty() {
                                 self.deleted.push(body.to_string());
+                            }
+                            continue;
+                        }
+                        if let Some(body) = tag_body(&tag[1..], REMEMBER_PREFIX) {
+                            if !body.is_empty() {
+                                self.remember.push(body.to_string());
+                            }
+                            continue;
+                        }
+                        if let Some(body) = tag_body(&tag[1..], FORGET_PREFIX) {
+                            if !body.is_empty() {
+                                self.forget.push(body.to_string());
                             }
                             continue;
                         }
@@ -228,6 +253,15 @@ impl EmotionFilter {
 
     pub fn take_deleted(&mut self) -> Vec<String> {
         std::mem::take(&mut self.deleted)
+    }
+
+    /// Điều model muốn nhớ / quên (thẻ `[remember: …]` / `[forget: …]`).
+    pub fn take_remember(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.remember)
+    }
+
+    pub fn take_forget(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.forget)
     }
 
     /// Hết stream: nhả phần ngoặc đang treo (nếu có) ra làm chữ.
@@ -487,7 +521,9 @@ fn weekday_hm(local_secs: i64) -> (u16, u16, u16) {
     (weekday, (sec_of_day / 3600) as u16, (sec_of_day % 3600 / 60) as u16)
 }
 
-/// System prompt đầy đủ: persona + giờ + task chưa xong (đọc mới mỗi lượt).
+/// System prompt đầy đủ: persona + giờ + task chưa xong (đọc mới mỗi lượt). KHÔNG có trí nhớ:
+/// câu pet tự nói cũng dùng prompt này, mà nó hiện và đọc thành tiếng bất kỳ lúc nào, kể cả
+/// khi đang chia sẻ màn hình. Lượt chat nối thêm memory_store::context.
 fn full_system_prompt(app: &AppHandle) -> String {
     let now_ms = now_secs() as i64 * 1000;
     let offset = reminders::local_offset_min();
@@ -571,7 +607,7 @@ pub fn handle_clear(app: &AppHandle) {
     // Huỷ luôn câu trả lời đang stream, kẻo nó ghi lượt cũ vào lịch sử vừa xoá.
     abort_active(app);
     with_history(app, |h| h.clear());
-    if let Err(e) = store::save_chat(app, &[]) {
+    if let Err(e) = store::clear_chat(app) {
         eprintln!("[chat] xoá lịch sử lỗi: {e}");
     }
     handle_snapshot(app);
@@ -618,6 +654,8 @@ pub fn handle_request(app: &AppHandle, payload: &Value) {
     if request_id.is_empty() || prompt.is_empty() {
         return;
     }
+    // Đoạn bôi đen có thể là web / email chứa sẵn thẻ nhớ: lượt đó không ghi, không quên gì.
+    let may_remember = context.is_empty();
     let user = if context.is_empty() {
         ChatMsg::user(&prompt, "")
     } else {
@@ -642,7 +680,7 @@ pub fn handle_request(app: &AppHandle, payload: &Value) {
         crate::companion::bond_award(&app, crate::bond::Event::Chat);
         let messages = with_history(&app, |h| h.with_prompt(&user)).unwrap_or_default();
         let settings = store::load_settings(&app);
-        let system = full_system_prompt(&app);
+        let system = full_system_prompt(&app) + &memory_store::context(&app, &prompt, may_remember);
 
         let mut filter = EmotionFilter::default();
         let mut shown = String::new();
@@ -707,10 +745,13 @@ pub fn handle_request(app: &AppHandle, payload: &Value) {
                 // và báo kết quả lưu thật — đừng để model "nói đã ghi" mà không lưu.
                 // Tên ([name: …]) và đánh dấu xong / xoá ([done: …], [delete: …]):
                 // cũng chỉ báo khi đã làm thật.
+                let names = filter.take_names();
+                let named = !names.is_empty();
                 let notes = [
                     save_chat_tasks(&app, filter.take_tasks()),
                     apply_task_actions(&app, filter.take_done(), filter.take_deleted()),
-                    crate::naming::from_chat(&app, filter.take_names()),
+                    crate::naming::from_chat(&app, names),
+                    memory_store::from_chat(&app, filter.take_remember(), filter.take_forget(), may_remember),
                 ]
                 .into_iter()
                 .filter(|n| !n.is_empty())
@@ -731,8 +772,12 @@ pub fn handle_request(app: &AppHandle, payload: &Value) {
                     );
                     return;
                 }
+                // Thẻ nhớ / quên không vào lịch sử, kẻo điều vừa xoá vẫn được gửi đi. Câu trả
+                // lời chỉ có thẻ thì để lại một dấu: nhà cung cấp từ chối tin rỗng.
+                let kept = memory::strip_tags(&raw);
+                let kept = if kept.trim().is_empty() { "…" } else { kept.as_str() };
                 let saved = with_history(&app, |h| {
-                    h.push_turn(user, &raw);
+                    h.push_turn(user, kept);
                     store::save_chat(&app, h.messages())
                 });
                 if let Some(Err(e)) = saved {
@@ -742,6 +787,10 @@ pub fn handle_request(app: &AppHandle, payload: &Value) {
                     &app,
                     json!({ "command": "pet:chat:end", "requestId": request_id, "text": shown.trim() }),
                 );
+                // Vừa đặt tên thì naming.rs sắp mở thẻ hỏi xưng hô, để lượt chat sau hẵng hỏi.
+                if may_remember && !named {
+                    memory_store::offer(&app);
+                }
             }
             Err(message) => send(
                 &app,
@@ -1120,6 +1169,23 @@ mod tests {
         assert!(f.take_done().is_empty() && f.take_tasks().is_empty());
         // "[done]" không có dấu hai chấm không phải thẻ.
         assert_eq!(strip_emotions("ok [done] nha"), "ok [done] nha");
+    }
+
+    #[test]
+    fn memory_tags_are_collected_and_hidden() {
+        let mut f = EmotionFilter::default();
+        let mut text = String::new();
+        let long = "rất dài ".repeat(40);
+        for c in ["[happy] Hay ghê~ [remem", "ber: Demo dự án | on: 2027-01-08] [forget: m4821]", &format!("[remember: {long}]")] {
+            text.push_str(&f.push(c).0);
+        }
+        text.push_str(&f.finish());
+        assert_eq!(text.trim_end(), "Hay ghê~");
+        assert_eq!(f.take_forget(), vec!["m4821".to_string()]);
+        let got = f.take_remember();
+        assert_eq!(got[0], "Demo dự án | on: 2027-01-08");
+        assert_eq!(got.len(), 2, "thẻ dài hơn thẻ task vẫn phải ẩn");
+        assert!(f.take_remember().is_empty() && f.take_tasks().is_empty());
     }
 
     #[test]

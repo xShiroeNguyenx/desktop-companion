@@ -178,6 +178,24 @@
             <option value="" data-i18n="settings.pal.nameOnly">Chỉ gọi tên</option>
           </select>
         </div>
+        <!-- 🧠 Trí nhớ: js/settings-memory.js -->
+        <div class="set-toggle">
+          <label for="memOn" data-i18n="settings.mem.toggle">🧠 Nhớ những điều bạn kể khi chat</label>
+          <input type="checkbox" id="memOn" />
+        </div>
+        <div class="set-field">
+          <div class="status" data-i18n="settings.mem.hint">Lưu trên máy này, có mã hoá. Mỗi lượt chat, phần liên quan được gửi tới nhà cung cấp AI bạn đang chọn.</div>
+          <div class="status err" id="memError" hidden></div>
+        </div>
+        <div class="set-field">
+          <div class="wall-label"><span data-i18n="settings.mem.title">Điều em nhớ</span> <small id="memCount"></small></div>
+          <input type="text" id="memSearch" data-i18n-placeholder="settings.mem.search" data-i18n-aria-label="settings.mem.search" placeholder="Tìm…" aria-label="Tìm…" spellcheck="false" hidden />
+          <ul class="mem-list" id="memList"></ul>
+          <div class="status" id="memEmpty"></div>
+          <button class="ghost" id="memClear" type="button" data-i18n="settings.mem.clear" hidden>Quên hết</button>
+          <div class="status" id="memMsg" role="status"></div>
+          <div class="status" data-i18n="settings.mem.chatHint">Lịch sử chat là phần riêng: xoá ở đây thì câu bạn đã gõ vẫn còn trong 20 tin gần nhất, tới khi bạn xoá lịch sử chat.</div>
+        </div>
       </div>
 
       <div class="set-group" data-tab="look">
@@ -746,6 +764,7 @@
   <script src="js/flower-apps.js"></script>
   <script src="js/wallpaper-art.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/settings-memory.js"></script>
   <script src="js/settings-nav.js"></script>
   <script src="js/settings-wallpaper.js"></script>
 </body>

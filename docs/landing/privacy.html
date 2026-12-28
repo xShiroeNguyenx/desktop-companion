@@ -65,12 +65,17 @@
   so anything described here can be checked against the code.</p>
 
   <h2>Data stored on your computer</h2>
-  <p>The app keeps its data as plain files in its own config folder on your computer. This includes:</p>
+  <p>The app keeps its data as files in its own config folder on your computer. This includes:</p>
   <ul>
     <li><strong>Settings.</strong> The AI API key you enter is not written to the settings file: it goes into your
     operating system's credential store (Windows Credential Manager, or Keychain on macOS) and is only sent to the AI
     provider you picked.</li>
-    <li><strong>Chat history</strong> with your companion.</li>
+    <li><strong>Chat history</strong> with your companion: the last 20 messages, encrypted. The key is kept in your
+    operating system's credential store.</li>
+    <li><strong>Her memory</strong>, only if you allow it: short notes about things you tell her in chat, up to 200,
+    encrypted the same way. She says so in the chat each time she keeps one. Notes that look like passwords, card
+    numbers or ID numbers are refused, but only clear cases can be recognised. You can read, edit and delete every note
+    in Settings, or turn it off.</li>
     <li><strong>Your content</strong>: tasks, notes, reminders, bookmarks, the websites you ask it to monitor, and the
     city you choose for weather.</li>
     <li><strong>Clipboard history</strong>, only if you turn it on (Windows): the text and images you copy, and the
@@ -109,10 +114,10 @@
     <tbody>
       <tr><td>AI chat, translation, quick reply</td>
           <td>Anthropic (<code>api.anthropic.com</code>) or Google Gemini (<code>generativelanguage.googleapis.com</code>), whichever you choose</td>
-          <td>Your API key, your message or selected text, recent conversation context and the companion's persona instructions</td></tr>
+          <td>Your API key, your message or selected text, recent conversation context and the companion's persona instructions. In chat, if you allowed her memory, also up to 30 of her notes about you</td></tr>
       <tr><td>AI chat, translation, quick reply with a signed-in ChatGPT account</td>
           <td>OpenAI (<code>chatgpt.com</code>, <code>auth.openai.com</code>), through OpenAI's Codex CLI running on your computer</td>
-          <td>Your message or selected text, recent conversation context and the companion's persona instructions. You sign in in your browser; the app never sees your password, and the sign-in is stored by the Codex CLI in the app's own folder on your computer</td></tr>
+          <td>Your message or selected text, recent conversation context and the companion's persona instructions. In chat, if you allowed her memory, also up to 30 of her notes about you. You sign in in your browser; the app never sees your password, and the sign-in is stored by the Codex CLI in the app's own folder on your computer</td></tr>
       <tr><td>Weather</td>
           <td>Open-Meteo (<code>open-meteo.com</code>)</td>
           <td>The name or coordinates of the city you picked. No IP or GPS location lookup</td></tr>

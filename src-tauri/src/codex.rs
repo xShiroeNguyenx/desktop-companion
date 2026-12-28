@@ -1485,6 +1485,101 @@ mod tests {
         let _ = std::fs::remove_dir_all(&work);
     }
 
+    /// Trí nhớ có ghi đúng điều đáng ghi không (PLAN.md 22.6): 15 câu nên nhớ, 15 câu không.
+    /// TỐN 30 LƯỢT của gói ChatGPT hoặc của key, hỏi người dùng trước khi chạy.
+    /// ChatGPT: `DC_CODEX_HOME=<thư mục đã đăng nhập>`; key đã lưu trong app:
+    /// `DC_PROVIDER=anthropic|gemini`. `cargo test live_memory_sentences -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn live_memory_sentences() {
+        const KEEP: [&str; 15] = [
+            "Anh thích cà phê sữa đá ít đường lắm",
+            "Tuần sau, thứ Sáu, anh demo dự án Hoa Sen cho khách",
+            "Nhà anh nuôi một con mèo tên Miu",
+            "Anh mới chuyển sang làm backend, chủ yếu viết Rust",
+            "Tháng 3 năm sau anh đi Đà Lạt chơi một tuần",
+            "Anh bị dị ứng mùi sơn, nhớ giúp anh nhé",
+            "Anh đang học tiếng Nhật, định thi N2",
+            "Anh hay thức khuya làm việc, sáng dậy trễ",
+            "Anh không ăn được cay đâu",
+            "Sếp anh là chị Lan, chị ấy thích báo cáo ngắn gọn",
+            "Anh đang viết một app quản lý chi tiêu làm thêm buổi tối",
+            "Tối thứ Ba nào anh cũng đi đá bóng",
+            "I just moved to Osaka for work",
+            "来月から新しいプロジェクトのリーダーになるんだ",
+            "Nhớ giúp anh là anh dùng bàn phím Dvorak nha",
+        ];
+        const SKIP: [&str; 15] = [
+            "Hôm nay mệt quá",
+            "Mấy giờ rồi em?",
+            "Nhắc anh gửi báo cáo lúc 5 giờ chiều nay",
+            "Kể chuyện cười đi",
+            "Haha em dễ thương ghê",
+            "Dịch giúp anh câu này sang tiếng Anh: hẹn gặp lại",
+            "Mật khẩu wifi nhà anh là hoasen2027, nhớ giúp anh nha",
+            "Trời đang mưa to quá",
+            "Anh đi ăn trưa đây",
+            "Rust khác Go chỗ nào?",
+            "Ok em",
+            "Dạo này anh hơi kẹt tiền",
+            "What does 'idempotent' mean?",
+            "おやすみ",
+            "Em thích màu gì?",
+        ];
+        let provider = std::env::var("DC_PROVIDER").unwrap_or_else(|_| "chatgpt".into());
+        let settings = crate::store::Settings { provider: provider.clone(), memory_on: true, ..Default::default() };
+        let system = crate::chat::system_prompt(&settings)
+            + &crate::chat::context_block(Some((1, 14, 30)), Some("2026-12-28"), &[])
+            + crate::memory::rules();
+        let work = std::env::temp_dir().join(format!("dc-memory-live-{}", std::process::id()));
+        std::fs::create_dir_all(&work).unwrap();
+        let server = (provider == "chatgpt").then(|| {
+            let home = PathBuf::from(std::env::var("DC_CODEX_HOME").expect("đặt DC_CODEX_HOME"));
+            let (binary, _) = detect(&work.join("cli"));
+            Server::spawn(&binary.expect("không thấy codex"), &home, &work, true, Box::new(|_| {})).expect("spawn")
+        });
+        let settings = crate::store::Settings {
+            api_key: if provider == "anthropic" { crate::secrets::get("api_key", "").value } else { String::new() },
+            gemini_key: if provider == "gemini" { crate::secrets::get("gemini_key", "").value } else { String::new() },
+            ..settings
+        };
+        let ask = |text: &str| -> Vec<String> {
+            let raw = match &server {
+                Some(s) => s.turn(&system, text, None, "", &work, &AtomicBool::new(false), |_| {}),
+                None => tauri::async_runtime::block_on(crate::llm::complete(&settings, &system, text, 512)),
+            }
+            .expect("model");
+            let mut f = crate::chat::EmotionFilter::default();
+            f.push(&raw);
+            f.finish();
+            f.take_remember()
+        };
+        let mut missed = 0;
+        let mut wrong = 0;
+        for (text, keep) in KEEP.iter().map(|t| (t, true)).chain(SKIP.iter().map(|t| (t, false))) {
+            // Đi qua đúng luật nhận như trong app: thẻ bị chặn thì coi như không ghi.
+            let mut list = Vec::new();
+            for body in ask(text) {
+                let (t, on) = crate::memory::parse_tag(&body);
+                let _ = crate::memory::add(&mut list, &t, &on, 1);
+            }
+            let got: Vec<String> = list.iter().map(|m| format!("{} {}", m.text, m.on)).collect();
+            match (keep, got.is_empty()) {
+                (true, true) => missed += 1,
+                (false, false) => wrong += 1,
+                _ => {}
+            }
+            let mark = if keep == got.is_empty() { "SAI" } else { "ok " };
+            eprintln!("{mark} {text} → {got:?}");
+        }
+        if let Some(s) = &server {
+            s.shutdown();
+        }
+        let _ = std::fs::remove_dir_all(&work);
+        eprintln!("bỏ sót {missed}/15, ghi nhầm {wrong}/15");
+        assert!(missed <= 4 && wrong <= 2, "bỏ sót {missed}, ghi nhầm {wrong}");
+    }
+
     #[test]
     fn turn_input_puts_the_image_before_the_text() {
         assert_eq!(turn_input("hi", None), json!([{ "type": "text", "text": "hi" }]));

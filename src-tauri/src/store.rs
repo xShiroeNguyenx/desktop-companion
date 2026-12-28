@@ -103,6 +103,12 @@ pub struct Settings {
     /// Đã hỏi "nên gọi bạn là gì" sau lần đặt tên đầu chưa.
     #[serde(default)]
     pub address_asked: bool,
+    /// 🧠 Trí nhớ dài hạn (memory_store.rs): ghi điều người dùng kể và gửi kèm khi chat.
+    #[serde(default)]
+    pub memory_on: bool,
+    /// Đã hỏi "em nhớ nhé?" chưa. Không có trên form Cài đặt.
+    #[serde(default)]
+    pub memory_asked: bool,
     /// Click-through của pet (bật / tắt ở tray, click_through.rs). Không có trên form
     /// Cài đặt: settings_set giữ nguyên giá trị cũ.
     #[serde(default)]
@@ -473,6 +479,8 @@ impl Default for Settings {
             name_asks: 0,
             name_asked_at: 0,
             address_asked: false,
+            memory_on: false,
+            memory_asked: false,
             click_through: false,
             remind_eyes_min: default_remind_eyes(),
             remind_water_min: default_remind_hourly(),
@@ -590,6 +598,11 @@ fn settings_path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn chat_path(app: &AppHandle) -> Option<PathBuf> {
+    Some(config_dir(app)?.join("chat_history.bin"))
+}
+
+/// Chỗ cũ, chữ thường (trước v0.13.1).
+fn chat_path_plain(app: &AppHandle) -> Option<PathBuf> {
     Some(config_dir(app)?.join("chat_history.json"))
 }
 
@@ -1031,22 +1044,110 @@ pub fn save_pin_avatar(app: &AppHandle, png: &[u8], model: &str) -> Result<(), S
 }
 
 // Lịch sử Quick Chat (chỉ nằm trên máy, xoá được từ khung chat).
+/// Két không mở được file lịch sử chat: phiên này chỉ giữ trong RAM, không ghi đè file.
+static CHAT_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const CHAT_KIND: &str = "chat";
+
+/// Lịch sử chat, mã hoá (sealed.rs). Bản trước v0.13.1 để chữ thường trong
+/// chat_history.json: đọc một lần, ghi sang file mới rồi mới xoá.
 pub fn load_chat(app: &AppHandle) -> Vec<ChatMsg> {
-    chat_path(app)
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default()
+    let (Some(path), Some(old)) = (chat_path(app), chat_path_plain(app)) else { return Vec::new() };
+    read_chat(&path, &old)
+}
+
+fn read_chat(path: &std::path::Path, old: &std::path::Path) -> Vec<ChatMsg> {
+    use crate::sealed::Load;
+    match crate::sealed::load(path, CHAT_KIND) {
+        Load::Data(raw) => {
+            let _ = std::fs::remove_file(old);
+            serde_json::from_slice(&raw).unwrap_or_default()
+        }
+        Load::Missing => {
+            let msgs: Vec<ChatMsg> = std::fs::read_to_string(old)
+                .ok()
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+                .unwrap_or_default();
+            if !msgs.is_empty() {
+                if let Err(e) = write_chat(path, old, &msgs) {
+                    eprintln!("[chat] chưa mã hoá được lịch sử cũ, giữ nguyên file: {e}");
+                }
+            }
+            msgs
+        }
+        Load::Locked(e) => {
+            eprintln!("[chat] chưa mở được lịch sử: {e}");
+            CHAT_LOCKED.store(true, std::sync::atomic::Ordering::SeqCst);
+            Vec::new()
+        }
+        Load::Broken => {
+            eprintln!("[chat] lịch sử không mở được, đã cất sang bên");
+            Vec::new()
+        }
+    }
 }
 
 pub fn save_chat(app: &AppHandle, msgs: &[ChatMsg]) -> Result<(), String> {
-    let path = chat_path(app).ok_or("no config dir")?;
-    let json = serde_json::to_string_pretty(msgs).map_err(|e| e.to_string())?;
-    std::fs::write(path, json).map_err(|e| e.to_string())
+    if CHAT_LOCKED.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err("két đang khoá, chỉ giữ trong bộ nhớ".into());
+    }
+    let (path, old) = (chat_path(app).ok_or("no config dir")?, chat_path_plain(app).ok_or("no config dir")?);
+    write_chat(&path, &old, msgs)
+}
+
+/// Ghi bản mã hoá (sealed::save tự đọc lại cho chắc), xong mới xoá bản chữ thường.
+fn write_chat(path: &std::path::Path, old: &std::path::Path, msgs: &[ChatMsg]) -> Result<(), String> {
+    let json = serde_json::to_vec(msgs).map_err(|e| e.to_string())?;
+    crate::sealed::save(path, CHAT_KIND, &json)?;
+    remove_if_there(old)
+}
+
+/// Xoá lịch sử chat trên đĩa, cả bản mã hoá lẫn bản chữ thường cũ.
+pub fn clear_chat(app: &AppHandle) -> Result<(), String> {
+    crate::sealed::remove(&chat_path(app).ok_or("no config dir")?)?;
+    CHAT_LOCKED.store(false, std::sync::atomic::Ordering::SeqCst);
+    remove_if_there(&chat_path_plain(app).ok_or("no config dir")?)
+}
+
+fn remove_if_there(path: &std::path::Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_chat_history_moves_into_the_sealed_file() {
+        let d = std::env::temp_dir().join(format!("dc-chat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (path, old) = (d.join("chat_history.bin"), d.join("chat_history.json"));
+        assert!(read_chat(&path, &old).is_empty());
+        assert!(!path.exists(), "chưa chat gì thì không tạo file");
+
+        let msgs = vec![ChatMsg::user("sáng nay uống trà", ""), ChatMsg::assistant("[happy] Dạ~")];
+        std::fs::write(&old, serde_json::to_string_pretty(&msgs).unwrap()).unwrap();
+        assert_eq!(read_chat(&path, &old), msgs);
+        assert!(!old.exists() && path.exists());
+        let raw = std::fs::read(&path).unwrap();
+        assert!(!String::from_utf8_lossy(&raw).contains("sáng nay"));
+        assert_eq!(read_chat(&path, &old), msgs);
+
+        // Bản cũ hỏng thì bỏ qua, không xoá mất khi chưa có gì thay.
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&old, "{hỏng").unwrap();
+        assert!(read_chat(&path, &old).is_empty());
+        assert!(old.exists());
+        // Không ghi được bản mới (đường dẫn là thư mục) thì bản cũ phải còn.
+        std::fs::write(&old, serde_json::to_string(&msgs).unwrap()).unwrap();
+        let blocked = d.join("khong-co").join("chat.bin");
+        assert_eq!(read_chat(&blocked, &old), msgs);
+        assert!(old.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     fn tmp_dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("dc-store-{name}-{}", std::process::id()));

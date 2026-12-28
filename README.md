@@ -96,7 +96,12 @@
 - **Chat with the pet** — right-click → 💬 **Quick Chat**. The reply streams into
   the bubble word by word and the pet's face changes with the mood of what it
   says. It knows the time and your unfinished tasks, remembers the last 10 turns
-  (stored only on your machine; 🗑 clears them), and ⏹ stops it mid-reply.
+  (stored encrypted on your machine; 🗑 clears them), and ⏹ stops it mid-reply.
+- **🧠 Long-term memory (asks first)** — tell her what you like, what you are working on or when
+  your demo is, and she still knows weeks later. A 🧠 line under the reply shows each thing she
+  keeps; say "forget that", or view, edit, 📍 and delete them in Settings → *🌸 Companion*. Kept
+  encrypted on your machine; the relevant part goes to your AI provider when you chat. Passwords
+  and card numbers are refused.
 - **Ask about a selection** — pick 💭 on the flower's radial menu to open the chat
   with the selected text attached ("explain this", "is this polite?"…).
 - **Tasks by chat** — "nhắc anh gửi báo cáo trước 5 giờ chiều mai" adds the task

@@ -324,6 +324,7 @@ window.addEventListener('message', (event) => {
     // Thẻ đặt tên / chọn xưng hô (naming.rs).
     case 'naming:askName':
     case 'naming:askAddress':
+    case 'memory:ask':
     case 'naming:done':
     case 'naming:error':
       handleNamingMessage(event.data);

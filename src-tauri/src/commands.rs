@@ -796,6 +796,8 @@ pub fn settings_set(app: AppHandle, settings: serde_json::Value) -> Result<(), S
     settings.launcher_hotkey = settings.launcher_hotkey.trim().to_string();
     settings.shot_hotkey = crate::shot::clean_hotkey(&settings.shot_hotkey);
     settings.clips_hotkey = settings.clips_hotkey.trim().to_string();
+    // Đã tự bật / tắt ở đây thì khỏi hỏi trên pet nữa.
+    settings.memory_asked |= settings.memory_on != old.memory_on;
     settings.clips_max = crate::clip_history::clean_items(settings.clips_max);
     settings.clips_days = crate::clip_history::clean_days(settings.clips_days);
     settings.clips_block = crate::clip_history::clean_block(&settings.clips_block);
@@ -1302,6 +1304,45 @@ pub async fn shotpin_copy(app: AppHandle, window: tauri::WebviewWindow) -> Resul
 #[tauri::command]
 pub fn shotpin_close(app: AppHandle, window: tauri::WebviewWindow) {
     crate::shot::pin_close(&app, window.label());
+}
+
+// ── 🧠 Trí nhớ (memory_store.rs) ────────────────────────────────────────────
+
+/// Điều người dùng kể chỉ dành cho bảng Cài đặt, không cho trang khác của app.
+fn only_settings(w: &tauri::WebviewWindow) -> Result<(), String> {
+    if w.label() == "settings" { Ok(()) } else { Err("window".into()) }
+}
+
+#[tauri::command]
+pub async fn memory_list(app: AppHandle, window: tauri::WebviewWindow) -> Result<Value, String> {
+    only_settings(&window)?;
+    let (items, error) = crate::memory_store::list(&app);
+    let on = store::load_settings(&app).memory_on;
+    Ok(serde_json::json!({ "on": on, "items": items, "max": crate::memory::MAX_ITEMS, "error": error }))
+}
+
+#[tauri::command]
+pub async fn memory_edit(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    id: u64,
+    text: Option<String>,
+    pinned: Option<bool>,
+) -> Result<(), String> {
+    only_settings(&window)?;
+    crate::memory_store::edit(&app, id, text, pinned)
+}
+
+#[tauri::command]
+pub async fn memory_delete(app: AppHandle, window: tauri::WebviewWindow, id: u64) -> Result<(), String> {
+    only_settings(&window)?;
+    crate::memory_store::delete(&app, id)
+}
+
+#[tauri::command]
+pub async fn memory_clear(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+    only_settings(&window)?;
+    crate::memory_store::clear(&app)
 }
 
 /// Lỗi đăng ký phím chụp gần nhất, rỗng = ổn.
