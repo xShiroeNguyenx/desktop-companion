@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<!--
+  📋 Lịch sử clipboard (clips.rs, PLAN.md mục 21, phím mặc định Ctrl+Alt+H). Cửa sổ trong suốt
+  không viền, cỡ cố định. Chưa bật thì hiện phần giới thiệu + nút Bật. Luồng: js/clips.js,
+  phần tính thuần: js/clips-core.js. Trang chỉ có bản rút gọn của từng mục.
+-->
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clipboard</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; user-select: none; }
+    [hidden] { display: none !important; }
+    .wrap { height: 100%; padding: 6px; }
+    .card {
+      height: 100%; display: flex; flex-direction: column; overflow: hidden;
+      border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.35); color: #f6eaf4;
+      background: linear-gradient(160deg, rgba(44, 34, 70, 0.98), rgba(70, 40, 80, 0.98));
+      box-shadow: 0 10px 28px -8px rgba(10, 5, 25, 0.75);
+    }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible { outline: 2px solid #ff73ab; outline-offset: 1px; }
+    .bar { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px; flex: none; }
+    .bar .ic { font-size: 18px; }
+    #q { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: inherit; font: 500 16px "Segoe UI", sans-serif; user-select: text; }
+    #q::placeholder { color: rgba(246, 234, 244, 0.5); }
+    .tools { display: flex; align-items: center; gap: 6px; padding: 0 12px 8px; flex: none; }
+    .tools .gap { flex: 1; }
+    .chip, .act, .ask button {
+      border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.07);
+      border-radius: 999px; font-size: 12px; padding: 4px 10px; white-space: nowrap;
+    }
+    .chip:hover, .act:hover { background: rgba(255, 255, 255, 0.16); }
+    .chip.on { background: rgba(255, 115, 171, 0.4); border-color: rgba(255, 115, 171, 0.8); }
+    .list { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid rgba(255, 255, 255, 0.12); padding: 4px; }
+    .list::-webkit-scrollbar { width: 6px; }
+    .list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); border-radius: 3px; }
+    .row { padding: 7px 10px 4px; border-radius: 10px; cursor: pointer; }
+    .row:hover { background: rgba(255, 255, 255, 0.07); }
+    .row.sel { background: rgba(255, 115, 171, 0.28); }
+    .row .txt {
+      font-size: 13.5px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
+    .row .pic { display: block; height: 72px; max-width: 100%; object-fit: contain; object-position: left; border-radius: 6px; background: rgba(0, 0, 0, 0.25); }
+    .row .foot { display: flex; align-items: center; gap: 8px; height: 26px; margin-top: 2px; }
+    .row .meta { flex: 1; min-width: 0; font-size: 11.5px; color: #d3c2de; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row .btns { display: none; gap: 4px; flex: none; }
+    .row.sel .btns, .row:hover .btns { display: flex; }
+    .row .btns button {
+      width: 28px; height: 24px; padding: 0; font-size: 13px; line-height: 1; border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.25); background: rgb(62, 42, 82);
+    }
+    .row .btns button:hover, .row .btns button.on { border-color: #ff73ab; background: rgb(104, 56, 100); }
+    .empty { padding: 48px 24px; text-align: center; font-size: 13.5px; line-height: 1.5; color: #d3c2de; }
+    .msg { flex: none; font-size: 12.5px; line-height: 1.4; padding: 8px 14px; background: rgba(0, 0, 0, 0.25); }
+    .msg.err { color: #ffb0b0; }
+    .ask { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; font-size: 12.5px; background: rgba(0, 0, 0, 0.3); }
+    .ask span { flex: 1 1 100%; }
+    .keys { flex: none; font-size: 11.5px; color: #c9b6d6; padding: 7px 14px 9px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+    .intro { padding: 26px 28px; overflow-y: auto; font-size: 14px; line-height: 1.55; }
+    .intro h1 { font-size: 20px; margin: 0 0 8px; }
+    .intro ul { margin: 12px 0 18px; padding-left: 20px; }
+    .intro li { margin-bottom: 7px; }
+    .intro .go { border: none; border-radius: 10px; padding: 9px 18px; font-weight: 600; background: #ff73ab; color: #2a1230; }
+    .intro .no { border: none; background: transparent; padding: 9px 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" id="main" hidden>
+      <div class="bar">
+        <span class="ic">📋</span>
+        <input id="q" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="clips.search" placeholder="Tìm trong lịch sử" data-i18n-aria-label="clips.search" aria-label="Tìm trong lịch sử" />
+      </div>
+      <div class="tools">
+        <button type="button" class="chip on" data-filter="" data-i18n="clips.all">Tất cả</button>
+        <button type="button" class="chip" data-filter="pinned" data-i18n="clips.kept">📍 Giữ lại</button>
+        <button type="button" class="chip" data-filter="image" data-i18n="clips.images">🖼 Ảnh</button>
+        <span class="gap"></span>
+        <button type="button" class="act" id="pauseBtn"></button>
+        <button type="button" class="act" id="clearBtn" data-i18n="clips.clear">🗑 Xoá hết</button>
+      </div>
+      <div class="ask" id="ask" hidden>
+        <span data-i18n="clips.clearAsk">Xoá lịch sử? Không lấy lại được.</span>
+        <button type="button" id="clearSome" data-i18n="clips.clearSome">Xoá, chừa mục 📍</button>
+        <button type="button" id="clearAll" data-i18n="clips.clearAll">Xoá tất cả</button>
+        <button type="button" id="clearNo" data-i18n="clips.cancel">Huỷ</button>
+      </div>
+      <div class="list" id="list" role="listbox"></div>
+      <div class="msg" id="msg" role="status" hidden></div>
+      <div class="keys" data-i18n="clips.keys">Enter dán · Ctrl+Enter chỉ chép · Ctrl+P giữ lại · Delete xoá · Esc đóng</div>
+    </div>
+
+    <div class="card" id="intro" hidden>
+      <div class="intro">
+        <h1 data-i18n="clips.introTitle">📋 Lịch sử clipboard</h1>
+        <div data-i18n="clips.introText">Xem lại những đoạn chữ và ảnh bạn vừa chép, gõ để tìm, Enter để dán. Tính năng này đang tắt.</div>
+        <ul>
+          <li data-i18n="clips.introLocal">Chỉ lưu trên máy này, có mã hoá. Không gửi đi đâu.</li>
+          <li data-i18n="clips.introSecret">Bỏ qua mật khẩu do trình quản lý mật khẩu đánh dấu. Mật khẩu chép từ nơi khác vẫn bị lưu.</li>
+          <li data-i18n="clips.introLimit">Tự xoá mục cũ sau 7 ngày; ảnh tối đa 50 MB. Đổi được trong Cài đặt.</li>
+        </ul>
+        <button type="button" class="go" id="enableBtn" data-i18n="clips.enable">Bật lịch sử clipboard</button>
+        <button type="button" class="no" id="introNo" data-i18n="clips.notNow">Để sau</button>
+        <div class="msg err" id="introMsg" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/tauri-api.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/strings/clips.js"></script>
+  <script src="js/clips-core.js"></script>
+  <script src="js/clips.js"></script>
+</body>
+</html>

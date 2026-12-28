@@ -7,6 +7,8 @@
 
 **言語:** [English](README.md) · [Tiếng Việt](README.vi.md) · **日本語**
 
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?style=for-the-badge&logo=githubsponsors)](https://github.com/sponsors/xShiroeNguyenx)
+
 ![Live2D pet](src-tauri/icons/128x128.png)
 
 ---
@@ -135,6 +137,11 @@
   復活したときはペットが知らせ、Windows の通知でも届きます。2 回続けて失敗したときだけ
   ダウンと判断し、全サイトが同時に失敗したら「ネットが切れているみたい」と一度だけ伝えます。
   ログインが必要なサイトは 🔐 を付けると、401／403 の応答も稼働中とみなします。
+- **📋 クリップボード履歴（Windows、初期設定はオフ）** — **Ctrl+Alt+H** でコピーした文字と
+  画像を一覧表示。入力して検索、Enter で使用中のアプリに貼り付けます。翻訳、タスクへの保存、
+  画像の画面への固定もできます。このパソコンにだけ暗号化して保存し、パスワード管理ソフトが
+  印を付けたパスワードは記録しません（それ以外からコピーしたものは記録されます）。古い項目は
+  7 日後に自動で削除、画像は合計 50 MB まで。
 - **🔎 クイックランチャー** — どこでも **Ctrl+Alt+Space** で検索ボックスが開きます。
   ブックマーク名、`!yt` / `!gh` / `!g` / `!w` / `!map` / `!tr` + キーワード、Web アドレス、
   それ以外は Google で検索。自分のバングは設定で追加できます。ブックマークはメモボードの

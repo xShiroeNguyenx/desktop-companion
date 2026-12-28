@@ -7,6 +7,8 @@
 
 **Languages:** **English** · [Tiếng Việt](README.vi.md) · [日本語](README.ja.md)
 
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?style=for-the-badge&logo=githubsponsors)](https://github.com/sponsors/xShiroeNguyenx)
+
 ![Live2D pet](src-tauri/icons/128x128.png)
 
 ---
@@ -147,6 +149,11 @@
   Windows notification. A site counts as down only after two failed checks,
   and if every site fails at once she just says you seem to be offline. Mark a
   site 🔐 if it needs a login, so a 401 / 403 answer counts as up.
+- **📋 Clipboard history (Windows, off by default)** — **Ctrl+Alt+H** lists the text and
+  images you copied: type to search, Enter to paste into the app you were using. Translate
+  an item, save it as a task, or pin an image on the screen. Kept on your computer only,
+  encrypted; passwords marked by a password manager are skipped (others are not). Old items
+  go away after 7 days, and images use up to 50 MB.
 - **🔎 Quick launcher** — **Ctrl+Alt+Space** anywhere opens a search box: type a
   bookmark name, `!yt` / `!gh` / `!g` / `!w` / `!map` / `!tr` + words, a web
   address, or anything to search Google. Add your own bangs in Settings.

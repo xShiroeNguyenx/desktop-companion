@@ -10,6 +10,9 @@ mod clock_pin;
 mod collection;
 mod chat;
 mod click_through;
+mod clip_history;
+mod clip_os;
+mod clips;
 mod codex;
 mod events;
 mod commands;
@@ -453,6 +456,7 @@ fn pet_command(app: AppHandle, payload: Value) {
         "openNotes" => windows::open_notes(&app),
         // Menu tròn 📸: chờ menu đóng hẳn rồi mới chụp (shot.rs).
         "openShot" => shot::start(&app, 250),
+        "openClips" => clips::toggle(&app),
         // Menu chuột phải → 🗂️ Mở đầy đủ: Trợ lý văn bản, người dùng tự gõ văn bản.
         "openAssistant" => windows::open_assistant(&app),
         // Menu cũ của pet (trang tự hiện bong bóng báo). Bản desktop dùng tray.
@@ -593,6 +597,7 @@ fn register_capture_hotkey(app: &AppHandle, spec: &str) -> bool {
     fx::register_shortcut(app);
     launcher::register(app);
     shot::register(app);
+    clips::register(app);
     ok
 }
 
@@ -669,6 +674,9 @@ fn main() {
                     } else if shot::is_shortcut(shortcut) {
                         // 📸 Chụp màn hình.
                         shot::start(app, 0);
+                    } else if clips::is_shortcut(shortcut) {
+                        // 📋 Lịch sử clipboard.
+                        clips::toggle(app);
                     } else if shortcut.matches(COPY_MODIFIER, Code::KeyC) {
                         let ok = selection::copy_last_selection();
                         if let Some(w) = app.get_webview_window("flower") {
@@ -867,6 +875,17 @@ fn main() {
             commands::bookmarks_add,
             commands::bookmarks_update,
             commands::bookmarks_delete,
+            commands::clips_data,
+            commands::clips_thumb,
+            commands::clips_use,
+            commands::clips_keep,
+            commands::clips_delete,
+            commands::clips_clear,
+            commands::clips_pause,
+            commands::clips_enable,
+            commands::clips_hide,
+            commands::clips_status,
+            commands::clips_action,
             commands::launcher_data,
             commands::launcher_hide,
             commands::launcher_resize,
@@ -1020,6 +1039,8 @@ fn main() {
             shot::restore_pins(&app_handle);
             // 📸 Lớp phủ chụp màn hình chờ sẵn (ẩn), bấm phím là hiện ngay.
             shot::warm(&app_handle);
+            // 📋 Lịch sử clipboard: chỉ nghe khi người dùng đã bật.
+            clips::start(&app_handle);
             // Widget Thông số máy: chỉ đo khi đang hiện.
             sysmon_pin::start(app_handle.clone());
             // 🐠 Bể cá: chỉ hỏi trạng thái máy khi widget đang hiện.
@@ -1089,6 +1110,7 @@ fn main() {
             let notes_item = MenuItem::with_id(app, "open_notes", tr(Tray::Notes, lang), true, None::<&str>)?;
             // 📸 Chỉ Windows chụp được (shot.rs): nền tảng khác thì mục này mờ đi.
             let shot_item = MenuItem::with_id(app, "shot", tr(Tray::Shot, lang), cfg!(windows), None::<&str>)?;
+            let clips_item = MenuItem::with_id(app, "clips", tr(Tray::Clips, lang), cfg!(windows), None::<&str>)?;
             let settings_item = MenuItem::with_id(app, "open_settings", tr(Tray::Settings, lang), true, None::<&str>)?;
             // Chữ đổi theo trạng thái (đang tắt: "Bật…", đang bật: "Tắt…").
             let click_through_item = MenuItem::with_id(
@@ -1126,6 +1148,7 @@ fn main() {
                 (Tray::Tasks, &tasks_item),
                 (Tray::Notes, &notes_item),
                 (Tray::Shot, &shot_item),
+                (Tray::Clips, &clips_item),
                 (Tray::Settings, &settings_item),
                 (Tray::Forecast, &forecast_item),
                 (Tray::Calendar, &calendar_item),
@@ -1144,6 +1167,7 @@ fn main() {
                     &tasks_item,
                     &notes_item,
                     &shot_item,
+                    &clips_item,
                     &settings_item,
                     &click_through_item,
                     &focus_item,
@@ -1182,6 +1206,7 @@ fn main() {
                     "open_tasks" => windows::open_tasks(app),
                     "open_notes" => windows::open_notes(app),
                     "shot" => shot::start(app, 250),
+                    "clips" => clips::toggle(app),
                     "open_settings" => windows::open_settings(app),
                     "open_tour" => tour::open(app, false),
                     "focus" => companion::toggle_focus(app),
@@ -1230,6 +1255,7 @@ fn main() {
                     // nó sẽ nằm lại giữa nơi bảng Cài đặt từng ở.
                     "quit" => {
                         windows::undock_pet(app);
+                        clips::on_quit(app);
                         app.exit(0);
                     }
                     _ => {}

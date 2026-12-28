@@ -258,6 +258,23 @@ pub struct Settings {
     /// được thì mời) | "always" | "never". Ảnh chỉ rời máy khi mục này cho phép.
     #[serde(default = "default_shot_ocr_ai")]
     pub shot_ocr_ai: String,
+    /// 📋 Lịch sử clipboard (clips.rs): mặc định tắt, người dùng tự bật.
+    #[serde(default)]
+    pub clips_enabled: bool,
+    #[serde(default = "default_clips_hotkey")]
+    pub clips_hotkey: String,
+    /// Giữ bao nhiêu mục (clip_history::clean_items), bao nhiêu ngày (0 = không xoá theo ngày).
+    #[serde(default = "default_clips_max")]
+    pub clips_max: u32,
+    #[serde(default = "default_clips_days")]
+    pub clips_days: u32,
+    #[serde(default = "default_true")]
+    pub clips_images: bool,
+    #[serde(default)]
+    pub clips_clear_exit: bool,
+    /// App không ghi, mỗi dòng một tên exe.
+    #[serde(default)]
+    pub clips_block: String,
     /// "google" | "duckduckgo" | "bing".
     #[serde(default = "default_search_engine")]
     pub search_engine: String,
@@ -289,6 +306,15 @@ fn default_shot_hotkey() -> String {
 
 fn default_launcher_hotkey() -> String {
     crate::launcher::DEFAULT_HOTKEY.into()
+}
+fn default_clips_hotkey() -> String {
+    crate::clip_history::DEFAULT_HOTKEY.into()
+}
+fn default_clips_max() -> u32 {
+    200
+}
+fn default_clips_days() -> u32 {
+    7
 }
 fn default_search_engine() -> String {
     "google".into()
@@ -498,6 +524,13 @@ impl Default for Settings {
             shot_hotkey: default_shot_hotkey(),
             shot_ocr_lang: String::new(),
             shot_ocr_ai: default_shot_ocr_ai(),
+            clips_enabled: false,
+            clips_hotkey: default_clips_hotkey(),
+            clips_max: default_clips_max(),
+            clips_days: default_clips_days(),
+            clips_images: true,
+            clips_clear_exit: false,
+            clips_block: String::new(),
             search_engine: default_search_engine(),
             custom_bangs: String::new(),
             widgets_over_desktop: true,

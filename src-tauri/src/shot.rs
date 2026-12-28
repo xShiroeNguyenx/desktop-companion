@@ -645,12 +645,25 @@ fn pin_open(app: &AppHandle, p: &PinMeta, at: (i32, i32)) -> bool {
 /// không lưu được file ảnh.
 pub fn pin(app: &AppHandle, png: &[u8], x: i32, y: i32, w: u32, h: u32) -> Result<(), &'static str> {
     let (ox, oy) = *ORIGIN.lock().unwrap_or_else(|e| e.into_inner());
+    pin_at(app, png, ox + x, oy + y, w, h)
+}
+
+/// Ghim một ảnh từ lịch sử clipboard (clips.rs) vào giữa màn hình có con trỏ; ảnh to hơn 80%
+/// màn hình thì cửa sổ thu nhỏ theo tỉ lệ.
+pub fn pin_at_cursor(app: &AppHandle, png: &[u8], w: u32, h: u32) -> Result<(), &'static str> {
+    let (ax, ay, aw, ah) = crate::launcher::area_at_cursor(app);
+    let (pw, ph) = crate::clip_history::thumb_size(w, h, (aw * 4 / 5).max(48) as u32, (ah * 4 / 5).max(48) as u32);
+    pin_at(app, png, ax + (aw - pw as i32) / 2, ay + (ah - ph as i32) / 2, pw, ph)
+}
+
+/// Ghim tại (x, y) trên màn hình, pixel thật.
+fn pin_at(app: &AppHandle, png: &[u8], x: i32, y: i32, w: u32, h: u32) -> Result<(), &'static str> {
     let (pw, ph) = pin_size(w, h);
     let meta = with_pins(app, |pins| {
         if pins.len() >= PIN_MAX {
             return (Err("pins"), false);
         }
-        let meta = PinMeta { id: next_pin_id(pins), x: ox + x, y: oy + y, w: pw, h: ph };
+        let meta = PinMeta { id: next_pin_id(pins), x, y, w: pw, h: ph };
         // Ảnh phải nằm trên đĩa trước khi ghi vào danh sách.
         if pin_file(app, meta.id).and_then(|f| std::fs::write(f, png).ok()).is_none() {
             return (Err("write"), false);

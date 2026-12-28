@@ -344,7 +344,7 @@ mod tests {
         for l in ["pin-calendar", "pin-clock", "pin-weather", "pin-42", "notepin-7"] {
             assert!(is_widget_label(l), "{l}");
         }
-        for l in ["main", "settings", "tasks", "aqfull", "fx-0", "launcher", "pin-", "notepin-", "side_settings"] {
+        for l in ["main", "settings", "tasks", "aqfull", "fx-0", "launcher", "clips", "pin-", "notepin-", "side_settings"] {
             assert!(!is_widget_label(l), "{l}");
         }
         // Mọi widget khai trong pin_widget đều được nhận.

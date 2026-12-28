@@ -19,6 +19,7 @@
     focusMin: (v) => t('settings.minutes', { n: v }),
     breakMin: (v) => (v ? t('settings.minutes', { n: v }) : t('settings.focus.noBreak')),
     sleepyIdle: (v) => (v ? t('settings.pc.after', { n: v }) : t('settings.off')),
+    clipsDays: (v) => (v ? t('settings.clips.nDays', { n: v }) : t('settings.clips.never')),
   };
   function relabelMinutes() {
     for (const [id, label] of Object.entries(MINUTE_LABELS)) {
@@ -785,6 +786,36 @@
   window.addEventListener('focus', showLauncherStatus);
   showLauncherStatus();
 
+  // 📋 Lịch sử clipboard: phím không đăng ký được, không lưu / không nghe được thì báo.
+  async function showClipsStatus() {
+    try {
+      const [key, store, deaf] = await invoke('clips_status');
+      const text = key || (deaf ? t('clips.warn.deaf') : store ? t('clips.warn.' + store) : '');
+      $('clipsStatus').hidden = !text;
+      $('clipsStatus').textContent = text;
+    } catch (_) { /* không có gì để báo */ }
+  }
+  window.addEventListener('focus', showClipsStatus);
+  showClipsStatus();
+  listen('clips-enabled', () => { $('clipsOn').checked = true; });
+  // Xoá hết phải bấm hai lần.
+  let clipsSure = 0;
+  $('clipsClear').addEventListener('click', async () => {
+    if (!clipsSure) {
+      $('clipsClear').textContent = t('settings.clips.clearSure');
+      clipsSure = setTimeout(() => {
+        clipsSure = 0;
+        $('clipsClear').textContent = t('settings.clips.clear');
+      }, 4000);
+      return;
+    }
+    clearTimeout(clipsSure);
+    clipsSure = 0;
+    $('clipsClear').textContent = t('settings.clips.clear');
+    await invoke('clips_clear', { all: true });
+    $('clipsClearMsg').textContent = t('settings.clips.cleared');
+  });
+
   // 📸 Phím chụp màn hình không đăng ký được: báo ngay khi mở bảng (như ô mở nhanh).
   async function showShotStatus() {
     try {
@@ -941,6 +972,13 @@
       $('launcherHotkey').value = s.launcher_hotkey ?? 'Ctrl+Alt+Space';
       $('shotHotkey').value = s.shot_hotkey ?? 'PrintScreen';
       loadOcrLangs(s.shot_ocr_lang || '');
+      $('clipsOn').checked = s.clips_enabled === true;
+      $('clipsHotkey').value = s.clips_hotkey ?? 'Ctrl+Alt+H';
+      $('clipsMax').value = String(s.clips_max || 200);
+      $('clipsDays').value = String(s.clips_days ?? 7);
+      $('clipsImages').checked = s.clips_images !== false;
+      $('clipsClearExit').checked = s.clips_clear_exit === true;
+      $('clipsBlock').value = s.clips_block || '';
       $('shotOcrAi').value = ['always', 'never'].includes(s.shot_ocr_ai) ? s.shot_ocr_ai : 'ask';
       $('searchEngine').value = s.search_engine || 'google';
       $('customBangs').value = s.custom_bangs || '';
@@ -1105,6 +1143,13 @@
       monitor_interval_min: Number($('monInterval').value) || 5,
       launcher_hotkey: $('launcherHotkey').value.trim(),
       shot_hotkey: $('shotHotkey').value.trim(),
+      clips_enabled: $('clipsOn').checked,
+      clips_hotkey: $('clipsHotkey').value.trim(),
+      clips_max: Number($('clipsMax').value) || 200,
+      clips_days: Number($('clipsDays').value),
+      clips_images: $('clipsImages').checked,
+      clips_clear_exit: $('clipsClearExit').checked,
+      clips_block: $('clipsBlock').value,
       shot_ocr_lang: $('shotOcrLang').value,
       shot_ocr_ai: $('shotOcrAi').value,
       search_engine: $('searchEngine').value,
@@ -1220,6 +1265,7 @@
     showWeatherStatus();
     showLauncherStatus();
     showShotStatus();
+    showClipsStatus();
     paintOcrHint();
     renderFlowerLast();
   }

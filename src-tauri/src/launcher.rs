@@ -132,6 +132,20 @@ fn cursor() -> (i32, i32) {
     (0, 0)
 }
 
+/// Vùng làm việc (x, y, rộng, cao) của màn hình đang có con trỏ.
+pub fn area_at_cursor(app: &AppHandle) -> (i32, i32, i32, i32) {
+    let (cx, cy) = cursor();
+    app.available_monitors()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|m| {
+            let a = m.work_area();
+            (a.position.x, a.position.y, a.size.width as i32, a.size.height as i32)
+        })
+        .find(|&(x, y, w, h)| cx >= x && cx < x + w && cy >= y && cy < y + h)
+        .unwrap_or_else(|| crate::pins::primary_area(app))
+}
+
 /// Phím tắt: đang hiện thì ẩn, đang ẩn thì hiện ở màn hình có con trỏ.
 pub fn toggle(app: &AppHandle) {
     let Some(w) = app.get_webview_window(LABEL) else {
@@ -142,17 +156,7 @@ pub fn toggle(app: &AppHandle) {
         let _ = w.hide();
         return;
     }
-    let (cx, cy) = cursor();
-    let area = app
-        .available_monitors()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|m| {
-            let a = m.work_area();
-            (a.position.x, a.position.y, a.size.width as i32, a.size.height as i32)
-        })
-        .find(|&(x, y, w, h)| cx >= x && cx < x + w && cy >= y && cy < y + h)
-        .unwrap_or_else(|| crate::pins::primary_area(app));
+    let area = area_at_cursor(app);
     let scale = w.scale_factor().unwrap_or(1.0);
     let _ = w.set_size(tauri::LogicalSize::new(WIDTH, HEIGHT));
     let (x, y) = place(area, ((WIDTH * scale) as i32, (HEIGHT * scale) as i32));

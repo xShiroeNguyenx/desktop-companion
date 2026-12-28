@@ -6,6 +6,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-28
+
+### Added
+- **📋 Clipboard history (Windows, off by default).** Turn it on, then press **Ctrl+Alt+H** (or tray →
+  *📋 Clipboard history*, or the ring menu → 🧩 → 📋) to see the text and images you copied, type to
+  search (accents don't matter), and press Enter to paste into the app you were using. Each item can
+  also be translated, saved as a task, opened if it is a link, or pinned on the screen if it is an
+  image. 📍 keeps an item for good; ⏸ stops recording for 15 minutes.
+- **It stays private.** The history is kept on your computer only, encrypted with your Windows account.
+  Passwords that a password manager marks as private are skipped, and you can list apps to skip.
+  Passwords copied from anywhere else are still saved. Old items go away after 7 days (1, 30 or never
+  in Settings), and images use up to 50 MB, after which the oldest are removed.
+
+### Fixed
+- **Selecting text no longer wipes an image or files you copied (Windows).** The flower borrows the
+  clipboard to read your selection and could only give text back. It now gives back images and files
+  too, and leaves the clipboard untouched when nothing was copied. Passwords keep their "private" mark.
+
+### Changed
+- The debug log no longer contains the text you select, only its length.
+
 ## [0.12.15] - 2026-12-25
 
 ### Added
@@ -1375,6 +1396,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   providers, and a customizable capture hotkey.
 - Landing page published to GitHub Pages.
 
+[0.13.0]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.13.0
 [0.12.15]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.15
 [0.12.14]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.14
 [0.12.13]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.13

@@ -1,6 +1,6 @@
 [package]
 name = "desktop-companion"
-version = "0.12.15"
+version = "0.13.0"
 edition = "2021"
 description = "Standalone Live2D desktop pet"
 license = "MIT"
@@ -35,6 +35,8 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 # Edge TTS: WebSocket (blocking, chạy trên luồng TTS riêng) + chữ ký Sec-MS-GEC.
 tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
 sha2 = "0.10"
+# 📋 Lịch sử clipboard (clips.rs): nén ảnh vừa chép. arboard đang kéo theo đúng bản này.
+png = "0.18"
 # Audio TTS gửi sang webview dạng base64.
 base64 = "0.22"
 # Gói model Live2D tải riêng (model_pack.rs): zip Stored (không nén, không kéo
@@ -79,6 +81,12 @@ windows-sys = { version = "0.61", features = [
     "Win32_Graphics_Dwm",
     # Phím Print Screen có đang để cho Snipping Tool không (shot.rs): chỉ đọc registry.
     "Win32_System_Registry",
+    # 📋 Lịch sử clipboard (clips.rs, clip_os.rs): đọc / trả clipboard, mã hoá DPAPI, và hỏi
+    # app đích có chạy quyền Administrator không trước khi dán (selection.rs).
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
 ] }
 # WinRT SpeechSynthesizer (giọng có sẵn của Windows, kể cả giọng OneCore).
 # Toast bấm được (notify.rs): plugin thông báo không báo sự kiện bấm. Cùng bản

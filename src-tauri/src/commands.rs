@@ -795,6 +795,10 @@ pub fn settings_set(app: AppHandle, settings: serde_json::Value) -> Result<(), S
     settings.search_engine = crate::launcher::clean_engine(&settings.search_engine);
     settings.launcher_hotkey = settings.launcher_hotkey.trim().to_string();
     settings.shot_hotkey = crate::shot::clean_hotkey(&settings.shot_hotkey);
+    settings.clips_hotkey = settings.clips_hotkey.trim().to_string();
+    settings.clips_max = crate::clip_history::clean_items(settings.clips_max);
+    settings.clips_days = crate::clip_history::clean_days(settings.clips_days);
+    settings.clips_block = crate::clip_history::clean_block(&settings.clips_block);
     settings.shot_ocr_lang = settings.shot_ocr_lang.trim().chars().take(35).collect();
     settings.shot_ocr_ai = crate::ocr::clean_ai_setting(&settings.shot_ocr_ai).to_string();
     settings.translate_alt = llm::alt_target(&settings.translate_target, &settings.translate_alt).to_string();
@@ -840,6 +844,12 @@ pub fn settings_set(app: AppHandle, settings: serde_json::Value) -> Result<(), S
     if settings.weather_shortcut.trim() != old.weather_shortcut.trim() {
         crate::fx::register_shortcut(&app);
     }
+    // Áp trước các mục có thể trả lỗi giữa chừng: đã lưu là bật thì phải bật thật.
+    let clips_changed = settings.clips_enabled != old.clips_enabled || settings.clips_hotkey != old.clips_hotkey;
+    if clips_changed {
+        crate::clips::configure(&app, &settings);
+        crate::clips::register(&app);
+    }
     if settings.launcher_hotkey != old.launcher_hotkey {
         crate::launcher::register(&app);
         let st = crate::launcher::status();
@@ -853,6 +863,12 @@ pub fn settings_set(app: AppHandle, settings: serde_json::Value) -> Result<(), S
         let st = crate::shot::status();
         if !st.is_empty() {
             return Err(format!("Đã lưu, nhưng chụp màn hình: {st}"));
+        }
+    }
+    if clips_changed {
+        let st = crate::clips::hotkey_error();
+        if !st.is_empty() {
+            return Err(format!("Đã lưu, nhưng lịch sử clipboard: {st}"));
         }
     }
     if settings.monitor_interval_min != old.monitor_interval_min {
@@ -1292,6 +1308,131 @@ pub fn shotpin_close(app: AppHandle, window: tauri::WebviewWindow) {
 #[tauri::command]
 pub fn shot_status() -> String {
     crate::shot::status()
+}
+
+// ── 📋 Lịch sử clipboard (clips.rs) ─────────────────────────────────────────
+
+/// Nội dung clipboard chỉ dành cho cửa sổ lịch sử, không cho trang khác của app.
+fn only_clips(w: &tauri::WebviewWindow) -> Result<(), String> {
+    if w.label() == crate::clips::LABEL { Ok(()) } else { Err("window".into()) }
+}
+
+#[tauri::command]
+pub async fn clips_data(app: AppHandle, window: tauri::WebviewWindow, query: String, filter: String) -> Result<Value, String> {
+    only_clips(&window)?;
+    let s = store::load_settings(&app);
+    let (items, total, error) = crate::clips::rows(&app, &query, &filter);
+    Ok(serde_json::json!({
+        "enabled": s.clips_enabled,
+        "hotkey": s.clips_hotkey,
+        "paused_ms": crate::clips::paused_ms(),
+        "items": items,
+        "total": total,
+        "error": error,
+        "deaf": crate::clips::deaf(&app),
+    }))
+}
+
+/// Ảnh thu nhỏ của một mục, dạng byte thô (PNG).
+#[tauri::command]
+pub async fn clips_thumb(app: AppHandle, window: tauri::WebviewWindow, id: u64) -> Result<tauri::ipc::Response, String> {
+    only_clips(&window)?;
+    crate::clips::image(&app, id, true).map(tauri::ipc::Response::new).ok_or_else(|| "missing".to_string())
+}
+
+/// Chép mục `id`; `paste` = dán luôn vào app đang dùng. Trả mã `clips.done.<mã>`.
+#[tauri::command]
+pub async fn clips_use(app: AppHandle, window: tauri::WebviewWindow, id: u64, paste: bool) -> Result<String, String> {
+    only_clips(&window)?;
+    tauri::async_runtime::spawn_blocking(move || crate::clips::use_clip(&app, id, paste))
+        .await
+        .map_err(|_| "clipboard".to_string())?
+        .map(str::to_string)
+        .map_err(str::to_string)
+}
+
+#[tauri::command]
+pub async fn clips_keep(app: AppHandle, window: tauri::WebviewWindow, id: u64, on: bool) -> Result<(), String> {
+    only_clips(&window)?;
+    crate::clips::set_pinned(&app, id, on).map_err(str::to_string)
+}
+
+#[tauri::command]
+pub async fn clips_delete(app: AppHandle, window: tauri::WebviewWindow, id: u64) -> Result<(), String> {
+    only_clips(&window)?;
+    crate::clips::delete(&app, id);
+    Ok(())
+}
+
+/// Xoá hết (trang lịch sử và nút trong Cài đặt); `all` = cả mục 📍.
+#[tauri::command]
+pub async fn clips_clear(app: AppHandle, all: bool) {
+    crate::clips::clear(&app, all);
+}
+
+#[tauri::command]
+pub fn clips_pause(on: bool) {
+    crate::clips::pause(on);
+}
+
+/// Nút "Bật" ở phần giới thiệu trong cửa sổ lịch sử.
+#[tauri::command]
+pub async fn clips_enable(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+    only_clips(&window)?;
+    let mut s = store::load_settings(&app);
+    s.clips_enabled = true;
+    store::save_settings(&app, &s)?;
+    crate::clips::configure(&app, &s);
+    crate::clips::register(&app);
+    // Cài đặt đang mở thì tick theo, kẻo bấm Lưu lại tắt mất.
+    let _ = app.emit_to("settings", "clips-enabled", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn clips_hide(app: AppHandle) {
+    crate::clips::hide(&app);
+}
+
+/// Cài đặt: (lỗi phím tắt, mã lỗi lưu đĩa, bật mà không nghe được clipboard).
+#[tauri::command]
+pub fn clips_status(app: AppHandle) -> (String, &'static str, bool) {
+    (crate::clips::hotkey_error(), crate::clips::store_error(), crate::clips::deaf(&app))
+}
+
+/// Nút trên từng mục: "translate" (cửa sổ dịch nhanh), "task", "pin" (ghim ảnh lên màn hình),
+/// "link". Lỗi là mã `clips.err.<mã>`.
+#[tauri::command]
+pub async fn clips_action(app: AppHandle, window: tauri::WebviewWindow, id: u64, action: String) -> Result<(), String> {
+    only_clips(&window)?;
+    let clip = crate::clips::get(&app, id).ok_or_else(|| "missing".to_string())?;
+    let is_text = clip.kind == crate::clip_history::Kind::Text;
+    match action.as_str() {
+        "translate" if is_text => {
+            crate::clips::hide(&app);
+            let app2 = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let (x, y) = app2.cursor_position().map(|p| (p.x as i32, p.y as i32)).unwrap_or((100, 100));
+                selection::set_ocr_selection(clip.text, x, y);
+                windows::open_quick(&app2, x, y);
+            });
+        }
+        "task" if is_text => {
+            let (title, note) = crate::clip_history::as_task(&clip.text);
+            tasks_add(app, title, note, "clipboard".into())?;
+        }
+        "link" if is_text => {
+            open_url(app.clone(), clip.text.trim().to_string()).map_err(|_| "link".to_string())?;
+            crate::clips::hide(&app);
+        }
+        "pin" if !is_text => {
+            let png = crate::clips::image(&app, id, false).ok_or_else(|| "missing".to_string())?;
+            crate::shot::pin_at_cursor(&app, &png, clip.w, clip.h).map_err(str::to_string)?;
+            crate::clips::hide(&app);
+        }
+        _ => return Err("missing".into()),
+    }
+    Ok(())
 }
 
 // ── 🔖 Bookmark (bookmarks.rs) & 🔎 Ô mở nhanh (launcher.rs) ────────────────

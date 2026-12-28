@@ -535,6 +535,55 @@
         </div>
       </div>
 
+      <div class="set-group" data-tab="clips">
+        <h3 data-sub="Xem lại và dán những gì vừa chép (chỉ Windows)" data-i18n-sub="settings.clips.sub" data-i18n="settings.clips.title">📋 Lịch sử clipboard</h3>
+        <div class="set-toggle">
+          <label for="clipsOn" data-i18n="settings.clips.on">Lưu lịch sử clipboard</label>
+          <input type="checkbox" id="clipsOn" />
+        </div>
+        <div class="set-field">
+          <div class="status" data-i18n="settings.clips.onHint">Chỉ lưu trên máy này, có mã hoá.</div>
+        </div>
+        <div class="set-field">
+          <label for="clipsHotkey" data-i18n="settings.clips.hotkey">Phím tắt (trống = tắt)</label>
+          <input type="text" id="clipsHotkey" placeholder="Ctrl+Alt+H" spellcheck="false" />
+          <div class="status err" id="clipsStatus" hidden></div>
+        </div>
+        <div class="set-field">
+          <label for="clipsMax" data-i18n="settings.clips.max">Số mục giữ lại</label>
+          <select id="clipsMax">
+            <option value="50">50</option>
+            <option value="200">200</option>
+            <option value="500">500</option>
+          </select>
+        </div>
+        <div class="set-field">
+          <label for="clipsDays" data-i18n="settings.clips.days">Tự xoá sau</label>
+          <select id="clipsDays">
+            <option value="1"></option>
+            <option value="7"></option>
+            <option value="30"></option>
+            <option value="0"></option>
+          </select>
+        </div>
+        <div class="set-toggle">
+          <label for="clipsImages" data-i18n="settings.clips.images">Lưu cả ảnh (tối đa 50 MB, đầy thì xoá ảnh cũ nhất)</label>
+          <input type="checkbox" id="clipsImages" />
+        </div>
+        <div class="set-toggle">
+          <label for="clipsClearExit" data-i18n="settings.clips.clearExit">Xoá lịch sử khi thoát app (chừa mục 📍)</label>
+          <input type="checkbox" id="clipsClearExit" />
+        </div>
+        <div class="set-field">
+          <label for="clipsBlock" data-i18n="settings.clips.block">App không ghi (mỗi dòng một tên)</label>
+          <textarea id="clipsBlock" rows="3" spellcheck="false" placeholder="KeePassXC.exe"></textarea>
+        </div>
+        <div class="set-field">
+          <button class="ghost" id="clipsClear" type="button" data-i18n="settings.clips.clear">Xoá hết lịch sử</button>
+          <div class="status" id="clipsClearMsg"></div>
+        </div>
+      </div>
+
       <div class="set-group" data-tab="launcher">
         <h3 data-sub="Phím tắt mở ô tìm bookmark, !yt, !gh…" data-i18n-sub="settings.launcher.sub" data-i18n="settings.launcher.title">🔎 Ô mở nhanh</h3>
         <div class="set-field">
@@ -689,6 +738,7 @@
   <script src="js/tauri-api.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/strings/settings.js"></script>
+  <script src="js/strings/clips.js"></script>
   <script src="js/slow-anim.js"></script>
   <script src="js/theme-apply.js"></script>
   <script src="js/clock-core.js"></script>

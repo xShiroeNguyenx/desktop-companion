@@ -15,6 +15,7 @@ pub enum Tray {
     Tasks,
     Notes,
     Shot,
+    Clips,
     Settings,
     ClickThroughOn,
     ClickThroughOff,
@@ -35,11 +36,12 @@ pub enum Tray {
 
 impl Tray {
     #[cfg(test)]
-    const ALL: [Tray; 20] = [
+    const ALL: [Tray; 21] = [
         Tray::ToggleShow,
         Tray::Tasks,
         Tray::Notes,
         Tray::Shot,
+        Tray::Clips,
         Tray::Settings,
         Tray::ClickThroughOn,
         Tray::ClickThroughOff,
@@ -75,6 +77,9 @@ pub fn text(t: Tray, lang: Lang) -> &'static str {
         (Shot, Vi) => "📸 Chụp màn hình",
         (Shot, Ja) => "📸 スクリーンショット",
         (Shot, En) => "📸 Take a screenshot",
+        (Clips, Vi) => "📋 Lịch sử clipboard",
+        (Clips, Ja) => "📋 クリップボード履歴",
+        (Clips, En) => "📋 Clipboard history",
         (Settings, Vi) => "Cài đặt",
         (Settings, Ja) => "設定",
         (Settings, En) => "Settings",

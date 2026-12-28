@@ -1151,6 +1151,8 @@ function setupCompactContextMenu() {
     } else if (action === 'open-shot') {
       // 📸 Chụp màn hình (shot.rs; Rust chờ menu đóng rồi mới chụp).
       vscode.postMessage({ command: 'openShot' });
+    } else if (action === 'open-clips') {
+      vscode.postMessage({ command: 'openClips' });
     } else if (action === 'open-assistant') {
       // Trợ lý văn bản ở chế độ tự gõ (windows.rs → open_assistant).
       vscode.postMessage({ command: 'openAssistant' });
@@ -1302,7 +1304,11 @@ function setupCompactContextMenu() {
           { icon: '🗒️', label: I18n.t('pet.ring.notes'), action: 'open-notes' },
           // 📸 Chụp màn hình chỉ có trên Windows (shot.rs).
           ...(/Windows/.test(navigator.userAgent)
-            ? [{ icon: '📸', label: I18n.t('pet.ring.shot'), action: 'open-shot' }]
+            ? [
+                { icon: '📸', label: I18n.t('pet.ring.shot'), action: 'open-shot' },
+                // 📋 Lịch sử clipboard (clips.rs), cũng chỉ Windows.
+                { icon: '📋', label: I18n.t('pet.ring.clips'), action: 'open-clips' },
+              ]
             : []),
           { icon: '📅', label: I18n.t('pet.ring.calendar'), action: 'toggle-calendar-pin' },
           { icon: '📊', label: I18n.t('pet.ring.sysmon'), action: 'toggle-sysmon-pin' },

@@ -8,6 +8,8 @@ duyệt, Word…).
 
 **Ngôn ngữ:** [English](README.md) · **Tiếng Việt** · [日本語](README.ja.md)
 
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?style=for-the-badge&logo=githubsponsors)](https://github.com/sponsors/xShiroeNguyenx)
+
 ![Live2D pet](src-tauri/icons/128x128.png)
 
 ---
@@ -140,6 +142,11 @@ duyệt, Word…).
   site sập và khi chạy lại, cả bằng thông báo Windows. Chỉ coi là sập sau 2 lần lỗi
   liên tiếp; mọi site cùng lỗi một lúc thì pet chỉ báo "máy mất mạng". Site cần đăng
   nhập thì đánh dấu 🔐 để mã 401 / 403 vẫn tính là đang chạy.
+- **📋 Lịch sử clipboard (Windows, mặc định tắt)** — **Ctrl+Alt+H** hiện các đoạn chữ và
+  ảnh vừa chép: gõ để tìm, Enter để dán vào app đang dùng. Có thể dịch một mục, lưu thành
+  task, hoặc ghim ảnh lên màn hình. Chỉ lưu trên máy, có mã hoá; mật khẩu do trình quản lý
+  mật khẩu đánh dấu thì bỏ qua (mật khẩu chép từ nơi khác thì không). Mục cũ tự xoá sau 7
+  ngày, ảnh chiếm tối đa 50 MB.
 - **🔎 Ô mở nhanh** — **Ctrl+Alt+Space** ở bất kỳ đâu mở ô tìm: gõ tên bookmark,
   `!yt` / `!gh` / `!g` / `!w` / `!map` / `!tr` + từ khoá, địa chỉ web, hoặc chữ bất kỳ
   để tìm trên Google. Tự thêm bang trong Cài đặt. Bookmark nằm ở tab 🔖 của bảng

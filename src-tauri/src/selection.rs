@@ -27,6 +27,8 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 
+use crate::clip_os;
+
 // Pixels of travel between button-down and button-up before we treat the
 // gesture as a drag-select rather than a plain click.
 const DRAG_THRESHOLD_PX: f64 = 6.0;
@@ -207,11 +209,6 @@ fn same_text(read: Option<&str>, want: &str) -> bool {
 pub fn replace_selection(seq: u64, text: &str) -> Result<(), &'static str> {
     #[cfg(target_os = "windows")]
     {
-        use windows_sys::Win32::Foundation::HWND;
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            GetForegroundWindow, IsIconic, IsWindow, SetForegroundWindow, ShowWindow, SW_RESTORE,
-        };
-
         if text.is_empty() {
             return Err("stale");
         }
@@ -221,44 +218,22 @@ pub fn replace_selection(seq: u64, text: &str) -> Result<(), &'static str> {
             .and_then(|g| *g)
             .filter(|t| t.seq == seq)
             .ok_or("stale")?;
-        let hwnd = target.hwnd as HWND;
-        if unsafe { IsWindow(hwnd) } == 0 {
+        if !window_alive(target.hwnd) {
             return Err("stale");
         }
 
-        let old = read_clipboard();
+        let borrow = clip_os::borrow();
+        let old = clip_os::save();
         write_clipboard(text);
         // arboard nuốt lỗi ghi: đọc lại cho chắc, kẻo dán nhầm thứ đang nằm trong clipboard.
         if !same_text(read_clipboard().as_deref(), text) {
-            if let Some(o) = &old {
-                write_clipboard(o);
-            }
+            old.restore();
             return Err("clipboard");
         }
 
-        // Người dùng vừa bấm nút trong cửa sổ của mình nên được phép đổi cửa sổ foreground.
-        unsafe {
-            if IsIconic(hwnd) != 0 {
-                ShowWindow(hwnd, SW_RESTORE);
-            }
-            SetForegroundWindow(hwnd);
-        }
-        let mut focused = false;
-        for _ in 0..20 {
-            if unsafe { GetForegroundWindow() } == hwnd {
-                focused = true;
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(25));
-        }
-        if !focused {
+        if !paste_into(target.hwnd) {
             log_sel("[selection] replace: source window did not come to the foreground");
             return Err("focus");
-        }
-        // App nguồn cần một nhịp để trả focus về ô nhập (vùng tô khối vẫn còn đó).
-        std::thread::sleep(Duration::from_millis(80));
-        unsafe {
-            send_chord(CopyKeys::Ctrl, VK_V);
         }
         log_sel("[selection] replace: pasted over the selection");
 
@@ -267,21 +242,141 @@ pub fn replace_selection(seq: u64, text: &str) -> Result<(), &'static str> {
             *guard = None;
         }
         // Trả clipboard cũ sau khi app nguồn đọc xong, trừ khi người dùng đã chép thứ khác.
-        if let Some(o) = old {
-            let pasted = text.to_string();
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(600));
-                if same_text(read_clipboard().as_deref(), &pasted) {
-                    write_clipboard(&o);
-                }
-            });
-        }
+        let pasted = text.to_string();
+        std::thread::spawn(move || {
+            let _borrow = borrow;
+            std::thread::sleep(Duration::from_millis(600));
+            if same_text(read_clipboard().as_deref(), &pasted) {
+                old.restore();
+            }
+        });
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (seq, text);
         Err("stale")
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn window_alive(hwnd: isize) -> bool {
+    // SAFETY: chỉ hỏi, handle cũ cũng không sao.
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(hwnd as _) != 0 }
+}
+
+/// Đưa cửa sổ `hwnd` lên trước rồi gửi Ctrl+V. false = không lên trước được, chưa gửi gì.
+/// Gọi khi cửa sổ của app mình đang có focus (người dùng vừa bấm trong đó), nếu không
+/// Windows không cho đổi foreground.
+#[cfg(target_os = "windows")]
+fn paste_into(hwnd: isize) -> bool {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+    let hwnd = hwnd as HWND;
+    unsafe {
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        SetForegroundWindow(hwnd);
+    }
+    let mut focused = false;
+    for _ in 0..20 {
+        if unsafe { GetForegroundWindow() } == hwnd {
+            focused = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    if !focused {
+        return false;
+    }
+    // App nguồn cần một nhịp để trả focus về ô nhập (vùng tô khối vẫn còn đó).
+    std::thread::sleep(Duration::from_millis(80));
+    unsafe {
+        send_chord(CopyKeys::Ctrl, VK_V);
+    }
+    true
+}
+
+/// Cửa sổ đang focus nếu là của app khác: nơi lịch sử clipboard sẽ dán vào (clips.rs).
+pub fn paste_target() -> Option<isize> {
+    foreground_window().filter(|&(h, ours)| h != 0 && !ours).map(|(h, _)| h)
+}
+
+/// Dán thứ đang nằm trong clipboard vào cửa sổ `hwnd`. Lỗi là mã (`clips.done.<mã>`), lúc đó
+/// clipboard vẫn còn nội dung để người dùng tự dán: "gone" (cửa sổ đã đóng), "terminal"
+/// (Ctrl+V không phải phím dán, hoặc xuống dòng là chạy lệnh), "admin" (app chạy quyền cao
+/// hơn, Windows chặn phím giả), "focus".
+pub fn paste_clipboard(hwnd: isize) -> Result<(), &'static str> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_RETURN};
+        if !window_alive(hwnd) {
+            return Err("gone");
+        }
+        let exe = exe_of_window(hwnd);
+        if copy_plan(Source::Hotkey, exe.as_deref(), window_class(hwnd).as_deref(), &[]) != Some(Plan::Keys(CopyKeys::Ctrl)) {
+            return Err("terminal");
+        }
+        if !can_send_keys(hwnd) {
+            return Err("admin");
+        }
+        // Còn giữ Enter thì phím lặp lại rơi vào app đích (gửi luôn tin nhắn chưa kịp xem).
+        for _ in 0..40 {
+            if unsafe { GetAsyncKeyState(VK_RETURN as i32) } >= 0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        if paste_into(hwnd) { Ok(()) } else { Err("focus") }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = hwnd;
+        Err("focus")
+    }
+}
+
+/// App ở `hwnd` có nhận phím giả của mình không: app chạy bằng quyền Administrator thì không
+/// (UIPI), mà SendInput vẫn báo thành công. App mình cũng quyền cao thì gửi được hết.
+#[cfg(target_os = "windows")]
+fn can_send_keys(hwnd: isize) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+
+    // SAFETY: handle mở ra đều được đóng; chỉ ghi vào biến cục bộ đúng cỡ.
+    unsafe fn elevated(process: HANDLE) -> Option<bool> {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 {
+            return None;
+        }
+        let mut e = TOKEN_ELEVATION { TokenIsElevated: 0 };
+        let mut n = 0u32;
+        let size = std::mem::size_of::<TOKEN_ELEVATION>() as u32;
+        let ok = GetTokenInformation(token, TokenElevation, &mut e as *mut _ as *mut _, size, &mut n);
+        CloseHandle(token);
+        (ok != 0).then_some(e.TokenIsElevated != 0)
+    }
+    unsafe {
+        if elevated(GetCurrentProcess()) == Some(true) {
+            return true;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd as _, &mut pid);
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if p.is_null() {
+            return false;
+        }
+        let e = elevated(p);
+        CloseHandle(p);
+        // Không hỏi được token = tiến trình quyền cao hơn.
+        e == Some(false)
     }
 }
 
@@ -394,7 +489,7 @@ fn worker(rx: mpsc::Receiver<CaptureReq>) {
 
         log_sel(&format!("[selection] worker got request ({plan:?}), reading selection..."));
         let text = match plan {
-            Plan::Keys(keys) => capture_selection_text(keys),
+            Plan::Keys(keys) => capture_selection_text(keys, matches!(req.source, Source::Drag)),
             // Không gửi phím, không đụng clipboard: vùng tô trong terminal vẫn còn để
             // người dùng tự chép (và Ctrl+C lúc bông hoa đang hiện chép đúng đoạn này).
             Plan::Uia => foreground.and_then(|(hwnd, _)| crate::term_select::selected_text(hwnd)),
@@ -413,11 +508,11 @@ fn worker(rx: mpsc::Receiver<CaptureReq>) {
         let text = text.unwrap();
 
         log_sel(&format!(
-            "[selection] {} @ ({},{}) -> {:?}",
+            "[selection] {} @ ({},{}) -> {} chars",
             req.source.as_str(),
             req.x,
             req.y,
-            truncate(&text, 80)
+            text.chars().count()
         ));
 
         let seq = CAPTURE_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
@@ -443,19 +538,11 @@ fn worker(rx: mpsc::Receiver<CaptureReq>) {
     }
 }
 
-fn truncate(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        let mut out: String = s.chars().take(max).collect();
-        out.push('…');
-        out
-    }
-}
-
 // Save the current clipboard text, fire the copy keys, poll for the clipboard to
 // change, then restore the original clipboard. Returns the newly copied text.
-fn capture_selection_text(keys: CopyKeys) -> Option<String> {
+// `auto` = bôi đen (không phải phím tắt): clipboard đang giữ thứ không trả lại được
+// (clip_os::Saved::Unsavable) thì thôi không bắt, kẻo làm mất của người dùng.
+fn capture_selection_text(keys: CopyKeys, auto: bool) -> Option<String> {
     // macOS bỏ phím giả mà không báo lỗi nếu app chưa có quyền Trợ năng: kiểm
     // trước, thiếu thì nhắc người dùng thay vì "bắt" mà không bao giờ ra chữ.
     #[cfg(target_os = "macos")]
@@ -463,7 +550,15 @@ fn capture_selection_text(keys: CopyKeys) -> Option<String> {
         return None;
     }
 
-    let old = read_clipboard();
+    let _borrow = clip_os::borrow();
+    let saved = clip_os::save();
+    if auto && matches!(saved, clip_os::Saved::Unsavable) {
+        log_sel("[selection] skip: the clipboard holds something that can't be put back");
+        return None;
+    }
+    let old = saved.text().map(str::to_string);
+    #[cfg(target_os = "windows")]
+    let before = clip_os::seq();
 
     #[cfg(target_os = "windows")]
     unsafe {
@@ -489,9 +584,14 @@ fn capture_selection_text(keys: CopyKeys) -> Option<String> {
         }
     }
 
-    // Best-effort restore of the user's previous clipboard text.
-    if let Some(o) = old {
-        write_clipboard(&o);
+    // Trả nội dung cũ. App nguồn không chép gì thì clipboard còn nguyên: đừng ghi lại, vì
+    // ghi lại chỉ còn chữ thường (mất định dạng).
+    #[cfg(target_os = "windows")]
+    let touched = clip_os::seq() != before;
+    #[cfg(not(target_os = "windows"))]
+    let touched = true;
+    if touched {
+        saved.restore();
     }
 
     captured
@@ -820,16 +920,21 @@ fn window_class(hwnd: isize) -> Option<String> {
 // window, e.g. "lightshot.exe".
 #[cfg(target_os = "windows")]
 fn foreground_process_name() -> Option<String> {
+    // SAFETY: không có đối số.
+    exe_of_window(unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } as isize)
+}
+
+/// Tên file exe của tiến trình sở hữu cửa sổ `hwnd`.
+#[cfg(target_os = "windows")]
+pub(crate) fn exe_of_window(hwnd: isize) -> Option<String> {
     use windows_sys::Win32::Foundation::{CloseHandle, MAX_PATH};
     use windows_sys::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
     unsafe {
-        let hwnd = GetForegroundWindow();
+        let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
         if hwnd.is_null() {
             return None;
         }

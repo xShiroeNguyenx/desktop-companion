@@ -2441,3 +2441,111 @@ mũi tên.
   chụp không (kể cả màn hình phụ, DPI 150%), kéo đi, 📋, bấm đúp gỡ; ghim ảnh thứ 6 phải báo;
   thoát app rồi mở lại: ảnh ghim hiện lại đúng chỗ đã kéo tới, ảnh đã gỡ thì không;
   Cài đặt hiện đúng danh sách gói OCR; cài thêm gói tiếng Nhật rồi thử chữ Nhật.
+
+---
+
+## 21. 📋 Lịch sử clipboard (Phase 31–32; code 2026-12-25, ship ở v0.13.0)
+
+Người dùng chọn hướng này ngày 2026-12-25. Bấm phím tắt → danh sách các đoạn chữ và ảnh vừa
+chép → gõ để tìm → Enter là dán vào app đang dùng.
+
+### 21.1 Nguyên tắc (chốt trước khi làm)
+
+1. **Mặc định tắt.** Clipboard hay chứa mật khẩu, nên người dùng phải tự bật ở Cài đặt, nơi có
+   câu nói rõ app sẽ lưu gì và ở đâu. Tắt thì không có luồng nào nghe clipboard.
+2. **Không gửi đi đâu.** Chỉ gọi AI khi người dùng tự bấm 🌐 ở một mục. Không ghi nội dung vào log.
+3. **Tôn trọng dấu "không lưu".** Bỏ qua khi clipboard có một trong các định dạng
+   `ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, hoặc
+   `CanIncludeInClipboardHistory` = 0. Không đoán mật khẩu theo hình dạng chữ: đoán sai cả hai
+   chiều. Cài đặt nói thẳng: mật khẩu chép từ nơi không đánh dấu vẫn bị lưu.
+4. **Mã hoá trên đĩa** bằng DPAPI (`CryptProtectData`, gắn với tài khoản Windows). Mã hoá lỗi thì
+   chỉ giữ trong RAM và báo ở Cài đặt, không ghi bản chữ thường. DPAPI không chặn được phần mềm
+   chạy dưới cùng tài khoản.
+5. **Thao tác của chính app không được vào lịch sử** (21.3).
+6. **Chỉ Windows** ở bản đầu; macOS ẩn mục này.
+
+### 21.2 Người dùng thấy gì
+
+- **Mở:** phím tắt (mặc định `Ctrl+Alt+H`, đổi / tắt được), khay, menu tròn → 🧩 Tiện ích. Cửa sổ
+  hiện ở màn hình có con trỏ, Esc hoặc bấm ra ngoài là ẩn, như ô mở nhanh.
+- **Mỗi dòng:** loại (chữ / link / ảnh), 2 dòng đầu hoặc ảnh thu nhỏ, app nguồn, "3 phút trước".
+- **Phím:** gõ = tìm không dấu · ↑↓ chọn · Enter = dán · Ctrl+Enter = chỉ chép · Ctrl+P = giữ lại
+  (📍, không bị dọn) · Delete = xoá khi ô tìm trống.
+- **Nút ở mỗi dòng (đợt 2):** 🌐 dịch · ✅ lưu thành task · 📌 ghim ảnh lên màn hình · mở link.
+- **Trên đầu:** ⏸ tạm dừng ghi 15 phút (bấm lại để ghi tiếp) · 🗑 xoá hết (hỏi lại, có tuỳ chọn
+  xoá cả mục 📍).
+- **Cài đặt:** bật / tắt, phím tắt, số mục (50 / **200** / 500), tự xoá sau (1 / **7** / 30 ngày),
+  lưu ảnh hay không, xoá khi thoát app, danh sách app không ghi.
+
+Giới hạn: chữ tối đa 200 KB mỗi mục, tổng 10 MB; ảnh tối đa 20 MB mỗi cái, **tổng ảnh 50 MB**
+(đầy thì xoá cũ nhất chưa 📍); tối đa 50 mục 📍. Dán ra **chữ thường**, mất định dạng. File chép từ Explorer không lưu.
+
+### 21.3 Kiến trúc
+
+```
+AddClipboardFormatListener (cửa sổ ẩn chỉ nhận thông điệp, luồng riêng)
+   │ WM_CLIPBOARDUPDATE → chờ 80 ms cho app nguồn ghi xong
+   ▼
+bỏ qua nếu: tạm dừng · app nguồn trong danh sách chặn · có dấu "không lưu" · do app mình ghi
+   ▼
+clip_history.rs (thuần): push / gộp trùng (đưa lên đầu) / dọn theo số, tuổi, dung lượng / tìm
+   ▼
+clips.rs: clips/index.bin (DPAPI) + clips/<id>.png.bin, <id>.thumb.bin cho ảnh, ghi sau 2 giây yên
+```
+
+- **Chỗ khó nhất: bông hoa 🌸.** Mỗi lần bôi đen, `capture_selection_text` gửi Ctrl+C giả rồi trả
+  clipboard cũ. Không chặn thì **mọi đoạn bôi đen** đều vào lịch sử. Cách làm: khoá "app đang dùng
+  clipboard" bao trọn lúc bắt / dán / trả lại, ghi khoảng `GetClipboardSequenceNumber` đầu–cuối;
+  bộ nghe bỏ qua mọi số trong khoảng đó. Không so theo nội dung: người dùng có thể tự chép đúng
+  đoạn vừa bôi đen, lúc đó phải lưu. (`clip_os::Borrow`.) App nguồn chép chậm hơn 300 ms thì lần
+  chép giả rơi ra ngoài khoảng và lọt vào lịch sử: hiếm, chấp nhận. Nút 📋 của bông hoa và ảnh chụp màn hình là do người dùng
+  chủ động chép nên **vẫn lưu**.
+- **Lỗi có sẵn, đã sửa cùng:** trước đây chỉ giữ lại chữ, nên đang có ảnh / file trong clipboard mà
+  bôi đen là mất. `clip_os::Saved` giữ ảnh, file và dấu "không lưu"; loại không giữ được thì bôi đen
+  không bắt chữ (phím tắt vẫn bắt); app nguồn không chép gì thì không ghi lại clipboard.
+- **Dán:** nhớ cửa sổ foreground **trước khi** hiện danh sách, tách phần "đưa focus về + Ctrl+V"
+  của `replace_selection` thành hàm chung. Mục đã dán ở lại clipboard. Không về được app nguồn, hoặc
+  app chạy quyền Administrator (Windows chặn phím giả) thì báo "đã chép, tự bấm Ctrl+V". Terminal
+  không nhận Ctrl+V thì chỉ chép và báo.
+- **Giao diện chỉ nhận bản rút gọn** (id, loại, 200 ký tự đầu, giờ, app). Tìm trong toàn văn làm ở
+  Rust; dán / dịch / lưu task gọi theo `id`. Chỉ cửa sổ `clips` gọi được các lệnh này.
+- **File mới:** `clip_history.rs` (thuần), `clip_os.rs` (Win32), `clips.rs`, `clips.html`, `js/clips.js`,
+  `js/clips-core.js`. Cửa sổ theo khuôn `launcher.rs`; chưa bật mà mở từ khay thì hiện phần giới thiệu + nút Bật.
+- **Nối dây:** phím tắt đăng ký lại sau `unregister_all` trong `register_capture_hotkey`;
+  `Settings` + `settings_set`; `capabilities`; khay; menu tròn; chữ vi / ja / en; README ×3.
+- **Phụ thuộc:** `windows-sys` thêm `Win32_Security_Cryptography`, `Win32_System_DataExchange`;
+  crate `png` (đã có trong lockfile) để nén ảnh.
+
+### 21.4 Các bước (mỗi bước `cargo test` + `npm test` xanh)
+
+**Phase 31 – lõi**
+1. `clip_history.rs` thuần + test: gộp trùng, mục 📍 không bị dọn, dọn theo số / tuổi / dung lượng,
+   tìm không dấu.
+2. Khoá "app đang dùng clipboard" + sửa lỗi mất ảnh khi bôi đen.
+3. `clips.rs` phần `watch`: nghe, lọc dấu "không lưu", danh sách app chặn, tạm dừng.
+4. `clips.rs` phần đĩa: DPAPI, file hỏng → cất bản lỗi sang bên rồi bắt đầu trống, không văng app.
+5. Cửa sổ danh sách, dán, phím tắt, khay, menu, Cài đặt.
+
+**Phase 32 – nối với phần còn lại của app**
+
+6. 🌐 dịch, ✅ task, 📌 ghim ảnh, mở link.
+7. Đo CPU / RAM với 500 mục, README, CHANGELOG, rồi mới phát hành.
+
+### 21.5 Rủi ro & kiểm thử bằng tay
+
+- Bôi đen 20 đoạn ở Chrome / VS Code / Teams → lịch sử **không** thêm mục nào; Ctrl+C thật → thêm
+  đúng một mục, kể cả bấm ngay sau khi bôi đen.
+- Chép mật khẩu từ trình quản lý mật khẩu có đánh dấu → không vào danh sách.
+- Chép ảnh rồi bôi đen chữ → vẫn dán được ảnh.
+- Dán vào Chrome, Word, Teams, Zalo, Notepad, Windows Terminal, một app chạy Administrator.
+- Excel phát nhiều lần `WM_CLIPBOARDUPDATE` cho một lần chép → chỉ một mục.
+- Giữ phím Enter khi chọn → không gửi thêm Enter vào app đích.
+- Test clipboard thật: `cargo test live_clipboard -- --ignored --test-threads=1`.
+- Khởi động lại app → còn lịch sử; mở `clips/index.bin` bằng Notepad → không đọc ra chữ; xoá hết → file
+  ảnh cũng mất.
+
+### 21.6 Đã chốt với người dùng (2026-12-25)
+
+1. Phím mặc định **Ctrl+Alt+H** (`Ctrl+Alt+V` trùng *Paste Special* của Office).
+2. **Lưu xuống đĩa**, có mã hoá.
+3. Lưu cả ảnh, **tối đa 50 MB**, vượt thì tự xoá ảnh cũ.
