@@ -6,6 +6,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-29
+
+### Added
+- **💬 Reply suggestions.** Select a message, press-and-hold the flower and pick 💬: the AI suggests 2 or
+  3 replies in the message's language (or the one you pick: English, Japanese, Vietnamese). The first is
+  short and friendly, the others are fuller or answer differently. Each comes with its meaning and why it
+  fits, in your language. Copy the one you like and paste it into your chat; the app never sends anything
+  for you. Longer replies are split into lines so they are easy to read.
+- **💬 in the quick translation window.** Read the translation, then press 💬 below it: the window grows and
+  shows the suggestions right there.
+- **💬 on the screenshot toolbar (Windows).** Capture a chat and press 💬 to get suggestions for the message
+  in the picture. This sends the selected area to your AI provider. If you turned AI reading off in
+  Settings → *📸 Screenshot*, only the text Windows reads is sent.
+- **Say it your way.** Type your idea in casual Vietnamese and get it as a proper reply. ✏️ on a suggestion
+  puts its meaning in the box so you can change it.
+
+### Changed
+- 💬 on the flower now asks the AI as soon as you pick it. Before, it waited for you to type a reply.
+
+### Fixed
+- The text assistant no longer opens partly off the screen near an edge.
+- When a ChatGPT request fails, the app shows the actual reason instead of just "system error".
+
 ## [0.13.2] - 2026-12-29
 
 ### Added
@@ -1430,6 +1453,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   providers, and a customizable capture hotkey.
 - Landing page published to GitHub Pages.
 
+[0.13.3]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.13.3
 [0.13.2]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.13.2
 [0.13.1]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.13.1
 [0.13.0]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.13.0

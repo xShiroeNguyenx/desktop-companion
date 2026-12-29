@@ -1,0 +1,17 @@
+/* 💬 Gợi ý trả lời (js/popup-reply.js), dùng chung cho Trợ lý văn bản và cửa sổ dịch nhanh: mỗi cách
+   một thẻ, chung nền .result nên theo giao diện nhân vật. */
+.rp-gist { font-size: 12px; line-height: 1.45; color: var(--muted); }
+.rp-gist:empty, .rp-list:empty { display: none; }
+.rp-list { display: flex; flex-direction: column; gap: 8px; }
+.result.rp-opt { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 9px 10px; white-space: normal; }
+.rp-head { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; }
+.rp-n { flex: none; font-weight: 700; color: var(--accent); }
+.rp-label { flex: 1; min-width: 0; color: var(--muted); }
+.rp-best { flex: none; padding: 1px 7px; border-radius: 999px; font-weight: 600; border: 1px solid currentColor; color: var(--accent); }
+.rp-text { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; user-select: text; }
+.rp-mean, .rp-why { font-size: 12px; line-height: 1.45; white-space: pre-wrap; color: var(--muted); user-select: text; }
+.rp-mean { padding-left: 8px; border-left: 2px solid rgba(255, 150, 190, 0.45); }
+.rp-fill { font-size: 11.5px; color: var(--danger); }
+.rp-foot { display: flex; gap: 6px; }
+.rp-foot button:first-child { flex: 1; }
+.rp-own { margin-top: 4px; }

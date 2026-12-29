@@ -76,7 +76,7 @@ duyệt, Word…).
   được, khởi động cùng Windows. Chuột phải để mở **menu xoay tròn**.
 - **Dịch** — bôi đen văn bản ở **bất kỳ** ứng dụng nào → bông hoa 🌸 hiện cạnh con
   trỏ → **click** để dịch ngay, hoặc **nhấn giữ** để bung **menu xoay tròn**:
-  🌐 dịch nhanh · 📋 sao chép · 💬 trả lời · 💭 hỏi em · 📝 lưu vào task · 🗒️ lưu ghi chú ·
+  🌐 dịch nhanh · 📋 sao chép · 💬 gợi ý trả lời · 💭 hỏi em · 📝 lưu vào task · 🗒️ lưu ghi chú ·
   🗂️ mở bảng đầy đủ. Đoạn đã là ngôn ngữ dịch mặc định thì được dịch sang ngôn ngữ thứ hai bạn
   chọn (Cài đặt → *🌐 Dịch thuật*, mặc định tiếng Anh) thay vì trả lại y nguyên.
   Vẫn có thể nhấn **Ctrl+C** (khi bông hoa đang hiện) để sao chép đoạn vừa chọn.
@@ -91,8 +91,9 @@ duyệt, Word…).
   bằng các tay nắm, vẽ chú thích (bút, đường thẳng, mũi tên, khung chữ nhật, hình tròn, bút dạ quang, chữ, ① đánh số bước, ▦ làm mờ vùng nhạy cảm, 24 sticker mèo, 6 màu, hoàn tác; lăn chuột để đổi độ dày nét), rồi
   **Ctrl+C** để chép ảnh hoặc **Ctrl+S** để lưu PNG. 🌐 dịch chữ trong vùng chọn, 📄 chép chữ
   (OCR có sẵn của Windows, chạy không cần mạng, đọc được các ngôn ngữ Windows đã cài; khi nó
-  không đọc được, nút *🤖 Đọc bằng AI* gửi vùng đã khoanh tới nhà cung cấp AI của bạn, đọc được mọi ngôn ngữ), 📌 ghim
-  ảnh lên màn hình. Ảnh không rời khỏi máy trừ khi bạn dùng *Đọc bằng AI*. Đổi phím ở
+  không đọc được, nút *🤖 Đọc bằng AI* gửi vùng đã khoanh tới nhà cung cấp AI của bạn, đọc được mọi ngôn ngữ), 💬 gợi ý
+  câu trả lời cho tin nhắn trong ảnh (gửi vùng đã khoanh tới nhà cung cấp AI), 📌 ghim
+  ảnh lên màn hình. Ảnh không rời khỏi máy trừ khi bạn dùng *Đọc bằng AI* hoặc 💬. Đổi phím ở
   Cài đặt → *📸 Chụp màn hình* (gõ `PrintScreen` nếu muốn dùng phím đó).
 - **Trò chuyện với pet** — chuột phải → 💬 **Chat nhanh**. Câu trả lời hiện dần
   từng chữ trong bong bóng, nét mặt pet đổi theo cảm xúc của câu nói. Pet biết giờ
@@ -262,8 +263,10 @@ duyệt, Word…).
   thành một cột bên phải. Các widget cùng chiều rộng và lề nên thẳng hàng cả hai mép.
   Widget và tờ note đang ghim vẫn nằm trên desktop khi bấm **Win+D** (muốn ẩn theo
   thì tắt ở đó).
-- **Trả lời nhanh** — bôi đen tin nhắn, gõ ý trả lời bằng tiếng Việt, AI soạn câu
-  trả lời tự nhiên theo ngôn ngữ của tin nhắn (Anh / Nhật / …).
+- **Gợi ý trả lời** — bôi đen tin nhắn rồi chọn 💬 trên bông hoa, bấm 💬 dưới bản dịch nhanh, hoặc
+  chụp đoạn chat rồi bấm 💬 trên thanh công cụ chụp màn hình: AI gợi ý 2–3 câu trả lời theo ngôn ngữ của tin nhắn
+  (Anh / Nhật / …), câu đầu ngắn gọn thân mật, kèm nghĩa và lý do nên trả lời như vậy. Chép câu ưng ý rồi tự gửi.
+  Hoặc gõ ý của bạn bằng tiếng Việt văn nói, AI viết lại thành câu trả lời chỉn chu.
 - **Trợ lý văn bản không cần bôi đen** — chuột phải → 🗂️ **Mở đầy đủ** mở trợ lý
   ngay cạnh pet với ô trống: gõ hoặc dán văn bản rồi dịch, trả lời hay lưu thành task.
 - **Lưu công việc** — biến đoạn văn bản bất kỳ thành TODO. Cửa sổ Tasks chia hai
@@ -333,8 +336,8 @@ Companion**. Không cấp quyền thì các tính năng khác vẫn chạy bình
 1. **Cài AI** — icon tray → **Cài đặt** → chọn nhà cung cấp: Anthropic hoặc Gemini →
    dán key; hoặc ChatGPT → **Đăng nhập ChatGPT** (mở trình duyệt). Rồi bấm **Lưu**.
 2. **Dịch** — bôi đen văn bản ở đâu cũng được → click bông hoa 🌸.
-3. **Trả lời** — bôi đen tin nhắn → nhấn giữ bông hoa → chọn 💬 **Trả lời** → gõ
-   tiếng Việt → **Tạo câu trả lời**.
+3. **Trả lời** — bôi đen tin nhắn → nhấn giữ bông hoa → chọn 💬 **Gợi ý trả lời** →
+   **Sao chép** câu ưng ý, hoặc gõ ý của bạn bằng tiếng Việt → **Viết thành câu trả lời**.
 4. **Công việc** — tray → **Tasks**, hoặc chọn 📝 **Lưu vào task** trên menu xoay
    tròn của bông hoa.
 5. **Trò chuyện** — chuột phải vào pet → 💬 **Chat nhanh** → gõ → `Enter`.

@@ -2722,3 +2722,45 @@ Lúc file đang trên pet, hook chuột không coi cú nhả là bôi đen chữ
 ### 23.5 Để sau
 
 Mật khẩu (đọc trước, tạo sau) · thả ảnh vào để hỏi AI · thả file vào để lưu thành task / ghi chú.
+
+---
+
+## 24. 💬 Gợi ý câu trả lời (Phase 37 code 2026-12-29, ship ở v0.13.3)
+
+Trước đây tab Trả lời chỉ dịch câu người dùng tự nghĩ ra. Giờ AI đọc tin nhắn của người kia và đưa ra câu
+trả lời, kèm lý do để người dùng tự chọn.
+
+### 24.1 Người dùng thấy gì
+
+- Bôi đen tin nhắn → 💬 trên bông hoa (hoặc 💬 dưới bản dịch nhanh), hoặc chụp đoạn chat → 💬 trên thanh công cụ. AI chạy ngay.
+- 2–3 thẻ. Thẻ đầu luôn là câu ngắn gọn, thân mật; các thẻ sau đầy đủ hơn hoặc trả lời khác đi. Mỗi thẻ: câu trả lời, nghĩa, vì sao nên trả lời vậy, nút Sao chép và ✏️ Sửa. Thẻ đầu là "Nên dùng".
+- Ô "nói theo ý bạn": gõ tiếng Việt văn nói → một câu trả lời. ✏️ Sửa đổ nghĩa của thẻ vào ô này.
+
+### 24.2 Quyết định
+
+1. **App không tự gửi gì.** Người dùng copy rồi tự dán.
+2. **Bấm ảnh thì gửi thẳng ảnh**, không OCR trước, vì chỉ ảnh mới cho biết ai nói câu nào. Cài đặt tắt AI đọc
+   ảnh thì dùng OCR của Windows và chỉ gửi chữ. Rust kiểm lại cài đặt này, không tin trang.
+3. **AI trả lời theo thẻ `[[TEXT]]`…, không dùng JSON**, vì model nhỏ hay hỏng JSON khi có xuống dòng và dấu nháy.
+   `[[MESSAGE]]` đứng cuối để chữ trong ảnh không chèn được thẻ trả lời giả. Sai dạng thì báo lỗi, không đưa câu
+   từ chối của AI ra làm câu trả lời.
+4. **Không bịa dữ kiện.** Thiếu ngày giờ, con số thì để `___` và thẻ nhắc điền.
+5. **Nghĩa và lý do theo ngôn ngữ giao diện**, câu trả lời theo tin nhắn hoặc ô chọn. Mẫu trả lời trong
+   lời nhắc viết bằng chính ngôn ngữ giao diện và nhắc lại ở cuối: dặn bằng tiếng Anh thì
+   `gemini-2.5-flash-lite` giải thích luôn bằng tiếng Anh.
+6. **Mở từ menu pet thì không tự gọi AI**, vì lúc đó chưa có tin nhắn.
+7. **Dịch nhanh thì trả lời ngay tại chỗ**, cửa sổ kéo dài xuống, không mở Trợ lý văn bản.
+8. **Câu trả lời dài phải xuống dòng.** Dặn mô hình, và nếu nó vẫn viết liền một khối thì `break_lines` cho mỗi
+   câu một dòng; không chắc là hết câu (Mr., 3 p.m.) thì không cắt.
+
+### 24.3 Kiến trúc
+
+| File | Việc |
+|---|---|
+| `reply.rs` | Hàm thuần: soạn prompt, đọc kết quả |
+| `commands.rs` | `reply_suggest` (chữ hoặc ảnh), `shot_reply` (từ thanh công cụ chụp), `keep_on_screen` (dịch nhanh kéo dài ra thì không tràn màn hình) |
+| `popup-reply.js`, `reply.css` | Thẻ, copy, sửa, bỏ kết quả của lần gọi cũ; dùng chung cho tab Trả lời và cửa sổ dịch nhanh |
+
+### 24.4 Để sau
+
+Chọn giọng văn (thân mật / trang trọng) · nhớ cách xưng hô theo từng người.

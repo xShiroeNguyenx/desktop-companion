@@ -578,10 +578,11 @@
 
   /**
    * Kết thúc lần chụp theo `kind`: 'copy' (chép ảnh), 'save' (lưu file), 'translate' / 'text'
-   * (đọc chữ trong ảnh rồi dịch / chép chữ), 'pin' (ghim lên màn hình). Xong thì Rust tự
-   * đóng cửa sổ; lỗi thì ở lại và báo lý do. `engine` = 'ai': người dùng vừa bấm "Đọc bằng
-   * AI" (đọc chữ bằng mô hình AI thay cho OCR của Windows); 'force': dùng kết quả của Windows
-   * dù nó có vẻ đã bỏ sót phần lớn chữ (lỗi "lang").
+   * (đọc chữ trong ảnh rồi dịch / chép chữ), 'reply' (gợi ý câu trả lời cho tin nhắn trong ảnh:
+   * gửi thẳng ảnh, hoặc chỉ gửi chữ Windows đọc được khi Cài đặt không cho AI đọc ảnh), 'pin'
+   * (ghim lên màn hình). Xong thì Rust tự đóng cửa sổ; lỗi thì ở lại và báo lý do.
+   * `engine` = 'ai': người dùng vừa bấm "Đọc bằng AI" (đọc chữ bằng mô hình AI thay cho OCR của
+   * Windows); 'force': dùng kết quả của Windows dù nó có vẻ đã bỏ sót phần lớn chữ (lỗi "lang").
    */
   async function finish(kind, engine) {
     commitText();
@@ -589,9 +590,9 @@
     if (busy || !C.usable(sel)) return;
     busy = true;
     clearTimeout(widthTimer);
-    const reading = kind === 'translate' || kind === 'text';
-    const ai = reading && aiMode !== 'never' && (engine === 'ai' || aiMode === 'always');
-    setStatus(T(ai ? 'shot.readingAi' : reading ? 'shot.reading' : 'shot.working'));
+    const reading = kind === 'translate' || kind === 'text' || kind === 'reply';
+    const ai = reading && aiMode !== 'never' && (engine === 'ai' || aiMode === 'always' || kind === 'reply');
+    setStatus(T(kind === 'reply' && ai ? 'shot.working' : ai ? 'shot.readingAi' : reading ? 'shot.reading' : 'shot.working'));
     try {
       await frameReady; // lớp phủ hiện trước khi ảnh tới: thao tác thật nhanh thì chờ ảnh
       if (kind === 'save') {
@@ -600,7 +601,8 @@
       } else if (reading) {
         const png = ai ? renderForAi() : render(true, C.ocrScale(sel.w, sel.h));
         if (!png) throw 'big';
-        await invoke('shot_ocr', { png, action: kind === 'translate' ? 'translate' : 'copy', engine: ai ? 'ai' : 'windows', force: engine === 'force' });
+        if (kind === 'reply' && ai) await invoke('shot_reply', { png });
+        else await invoke('shot_ocr', { png, action: kind === 'text' ? 'copy' : kind, engine: ai ? 'ai' : 'windows', force: engine === 'force' });
       } else if (kind === 'pin') {
         await invoke('shot_pin', { png: render(), x: sel.x, y: sel.y, w: sel.w, h: sel.h });
       } else {
@@ -653,6 +655,7 @@
   $('aiBtn').addEventListener('click', () => finish('translate', 'ai'));
   $('ocrBtn').addEventListener('click', () => finish('translate'));
   $('textBtn').addEventListener('click', () => finish('text'));
+  $('replyBtn').addEventListener('click', () => finish('reply'));
   $('pinBtn').addEventListener('click', () => finish('pin'));
   $('closeBtn').addEventListener('click', close);
   // Bấm nút không được lấy focus khỏi ô chữ đang gõ (blur = chốt chữ) trước khi kịp đổi màu.

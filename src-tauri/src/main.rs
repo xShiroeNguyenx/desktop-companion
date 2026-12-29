@@ -54,6 +54,7 @@ mod pins;
 mod pin_widget;
 mod quests;
 mod reminders;
+mod reply;
 mod rewards;
 mod secrets;
 mod selection;
@@ -781,7 +782,7 @@ fn main() {
             commands::detect_lang,
             commands::llm_translate,
             commands::llm_translate_quick,
-            commands::llm_quick_reply,
+            commands::reply_suggest,
             commands::tasks_list,
             commands::tasks_add,
             commands::tasks_set_done,
@@ -913,6 +914,8 @@ fn main() {
             commands::shot_save,
             commands::shot_status,
             commands::shot_ocr,
+            commands::shot_reply,
+            commands::keep_on_screen,
             commands::shot_ocr_langs,
             commands::shot_ai_mode,
             commands::shot_reread_ai,

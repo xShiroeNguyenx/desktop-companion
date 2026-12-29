@@ -80,6 +80,9 @@
       border-radius: 10px;
     }
 
+    /* Tấm kính cuộn: nội dung dài thì cuộn, không ép dẹt đoạn văn bản ở trên cùng. */
+    .pp-card > * { flex-shrink: 0; }
+
     /* Tab dạng viên thuốc hồng. */
     .pp-card textarea.pp-input { min-height: 70px; max-height: 160px; border-radius: 10px; }
 
@@ -144,6 +147,7 @@
     .pp-card .status { font-size: 11px; min-height: 0; }
     .pp-card .status:empty { display: none; }
   </style>
+  <link rel="stylesheet" href="reply.css" />
   <!-- Giao diện theo bộ nhân vật (js/theme-apply.js đặt body[data-theme]). -->
   <style>
     /* Tauri ẩn cửa sổ mà WebView2 không biết: tuyết / hạt của giao diện vẫn chạy 120 khung/giây
@@ -203,25 +207,27 @@
       <button class="ghost" id="trReplace" style="display:none;" data-i18n="popup.trReplace">Thay đoạn đang chọn bằng bản dịch</button>
     </div>
 
-    <!-- Trả lời -->
+    <!-- Trả lời (js/popup-reply.js): AI gợi ý 2–3 cách, hoặc viết lại ý tự gõ. -->
     <div class="panel" id="panel-reply">
       <div class="pp-field">
         <label for="rpTarget" data-i18n="popup.rpTarget">Trả lời bằng</label>
         <select id="rpTarget">
-          <option value="" data-i18n="popup.rpAuto">Tự động (theo ngôn ngữ đoạn gốc)</option>
+          <option value="" data-i18n="popup.rpAuto">Tự động (theo ngôn ngữ tin nhắn)</option>
           <option value="en" data-i18n="popup.lang.en">Tiếng Anh</option>
           <option value="ja" data-i18n="popup.lang.ja">Tiếng Nhật</option>
           <option value="vi" data-i18n="popup.lang.vi">Tiếng Việt</option>
         </select>
       </div>
-      <div class="pp-field">
-        <label for="rpInput" data-i18n="popup.rpInput">Câu trả lời của bạn (gõ tiếng Việt)</label>
-        <textarea id="rpInput" placeholder="Gõ câu trả lời bằng tiếng Việt..." data-i18n-placeholder="popup.rpInputPh"></textarea>
+      <button class="action" id="rpSuggest" type="button" data-i18n="popup.rpSuggest">✨ Gợi ý câu trả lời</button>
+      <div class="status" id="rpStatus" role="status"></div>
+      <div class="rp-gist" id="rpGist"></div>
+      <div id="rpList" class="rp-list"></div>
+      <div class="pp-field rp-own">
+        <label for="rpInput" data-i18n="popup.rpInput">✍️ Hoặc nói theo ý bạn (gõ tiếng Việt, văn nói cũng được)</label>
+        <textarea id="rpInput" placeholder="Vd: chiều mai mình gửi được, nhưng cần file gốc trước" data-i18n-placeholder="popup.rpInputPh"></textarea>
       </div>
-      <button class="action" id="rpGo" data-i18n="popup.rpGo">Tạo câu trả lời</button>
-      <div class="status" id="rpStatus"></div>
-      <div class="result empty" id="rpResult">Câu trả lời sẽ hiện ở đây.</div>
-      <button class="ghost" id="rpCopy" data-i18n="popup.rpCopy">Sao chép câu trả lời</button>
+      <button class="ghost" id="rpGo" type="button" data-i18n="popup.rpGo">Viết thành câu trả lời</button>
+      <div class="status" id="rpOwnStatus" role="status"></div>
     </div>
 
     <!-- Lưu task -->
@@ -241,6 +247,7 @@
   <script src="js/strings/translate.js"></script>
   <script src="js/slow-anim.js"></script>
   <script src="js/theme-apply.js"></script>
+  <script src="js/popup-reply.js"></script>
   <script src="js/popup.js"></script>
 </body>
 </html>

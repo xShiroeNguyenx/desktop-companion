@@ -1,4 +1,5 @@
-// Popup logic: translate / quick-reply / save-task over the captured selection.
+// Popup logic: translate / save-task over the captured selection. The 💬 Reply tab lives in
+// popup-reply.js.
 (function () {
   const { invoke, listen, log } = window.DC;
   const $ = (id) => document.getElementById(id);
@@ -16,6 +17,9 @@
   function paintReplace() {
     $('trReplace').style.display = !manual && selection.replace && translated ? '' : 'none';
   }
+
+  /** Tin nhắn nằm trong ảnh vừa chụp (nút 💬 của lớp phủ), AI chưa đọc ra chữ. */
+  const isImage = () => selection.source === 'ocr' && !selection.text;
 
   /** Văn bản nguồn cho cả 3 tab: ô tự gõ (chế độ tự nhập) hoặc đoạn đã bôi đen. */
   function sourceText() {
@@ -57,9 +61,9 @@
   async function loadSelection() {
     try {
       const sel = await invoke('get_selection');
-      if (sel && sel.text) {
+      if (sel && (sel.text || sel.source === 'ocr')) {
         selection = sel;
-        $('selectedText').textContent = sel.text;
+        $('selectedText').textContent = sel.text || T('popup.rpImage');
       } else {
         selection = { text: '', source: '' };
         $('selectedText').textContent = T('popup.noSelection');
@@ -131,27 +135,17 @@
     paintReplace();
   });
 
-  // Reply
-  $('rpGo').addEventListener('click', async () => {
-    if (!sourceText()) { setStatus('rpStatus', manual ? T('popup.rpNeedManual') : T('popup.rpNeedSource'), 'err'); return; }
-    if (!$('rpInput').value.trim()) { setStatus('rpStatus', T('popup.rpNeedReply'), 'err'); return; }
-    const btn = $('rpGo'); btn.disabled = true;
-    setStatus('rpStatus', T('popup.replying'));
-    try {
-      const out = await invoke('llm_quick_reply', {
-        source: sourceText(),
-        reply: $('rpInput').value,
-        target: $('rpTarget').value,
-      });
-      $('rpResult').textContent = out;
-      $('rpResult').classList.remove('empty');
-      setStatus('rpStatus', '');
-    } catch (e) {
-      setStatus('rpStatus', String(e), 'err');
-    }
-    btn.disabled = false;
+  // Reply: tab 💬 (popup-reply.js) hỏi ở đây tin nhắn cần trả lời là gì.
+  window.ReplyPanel.init({
+    manual: () => manual,
+    source: () => ({ text: sourceText(), imageSeq: !manual && isImage() ? selection.seq : 0 }),
+    // AI vừa đọc tin nhắn trong ảnh: hiện chữ, và từ giờ dùng chữ đó thay cho ảnh.
+    gotMessage(seq, text) {
+      if (!isImage() || selection.seq !== seq) return;
+      selection.text = text;
+      $('selectedText').textContent = text;
+    },
   });
-  $('rpCopy').addEventListener('click', () => copy($('rpResult').textContent, 'rpStatus'));
 
   // Save task
   $('tkGo').addEventListener('click', async () => {
@@ -200,16 +194,16 @@
     $('trResult').textContent = T('popup.trEmpty'); $('trResult').classList.add('empty');
     translated = '';
     paintReplace();
-    $('rpResult').textContent = T('popup.rpEmpty'); $('rpResult').classList.add('empty');
-    $('rpInput').value = '';
-    setStatus('trStatus', ''); setStatus('rpStatus', ''); setStatus('tkStatus', '');
+    window.ReplyPanel.reset();
+    setStatus('trStatus', ''); setStatus('tkStatus', '');
   }
 
   // Re-fetch when the popup (full 3-tab menu) is reused for a fresh selection.
   // Rust gửi khi đóng bảng (windows::close_panel): cửa sổ chỉ ẩn, dừng hoạt cảnh nền.
   listen('panel-hidden', () => { document.body.dataset.paused = '1'; });
 
-  // Payload là tab cần mở sẵn ("translate" | "reply" | "task") — ring gửi
+  // Payload là tab cần mở sẵn ("translate" | "reply" | "task"); "reply" (💬 của bông hoa hoặc của
+  // lớp phủ chụp màn hình) thì gợi ý câu trả lời ngay — ring gửi
   // "reply"/"task" nên phải tôn trọng nó, không mặc định về tab Dịch.
   // "manual" = mở từ menu chuột phải của pet: tab Dịch + ô tự gõ văn bản.
   listen('popup-refresh', async (event) => {
@@ -220,15 +214,16 @@
     setManual(isManual);
     await Promise.all([isManual ? Promise.resolve() : loadSelection(), loadContexts()]);
     switchTab(isManual ? 'translate' : payload);
+    if (payload === 'reply') window.ReplyPanel.suggest();
   });
 
   // Đổi ngôn ngữ: chữ tĩnh do I18n.apply() lo; ở đây vẽ lại chữ dựng bằng JS
   // (kết quả đã có thì giữ nguyên, chỉ đổi chữ "sẽ hiện ở đây").
   window.I18n.onChange(() => {
     paintSelLabel();
-    if (!selection.text) $('selectedText').textContent = T('popup.noSelection');
+    if (!selection.text) $('selectedText').textContent = T(isImage() ? 'popup.rpImage' : 'popup.noSelection');
     if ($('trResult').classList.contains('empty')) $('trResult').textContent = T('popup.trEmpty');
-    if ($('rpResult').classList.contains('empty')) $('rpResult').textContent = T('popup.rpEmpty');
+    window.ReplyPanel.relabel();
   });
 
   loadContexts();

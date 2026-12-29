@@ -57,6 +57,8 @@ const INIT_TIMEOUT: Duration = Duration::from_secs(15);
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 /// Một lượt im lặng lâu hơn thế này (không chữ, không sự kiện) thì coi là treo.
 const TURN_SILENCE: Duration = Duration::from_secs(120);
+/// Thread báo hỏng mà chưa kèm lý do: chờ thông báo lý do chừng này rồi mới bỏ cuộc.
+const REASON_WAIT: Duration = Duration::from_secs(3);
 /// Không dùng ngần này thì tắt tiến trình Codex (nó ăn RAM khi ngồi không).
 const IDLE_KILL: Duration = Duration::from_secs(10 * 60);
 /// Chờ người dùng bấm xong trong trình duyệt tối đa bao lâu.
@@ -346,8 +348,17 @@ pub fn friendly_error(msg: &str) -> String {
     if looks_like_auth_error(msg) {
         "Chưa đăng nhập ChatGPT hoặc phiên đã hết hạn. Mở Cài đặt → 🤖 để đăng nhập lại.".to_string()
     } else {
-        format!("ChatGPT: {}", msg.trim())
+        format!("ChatGPT: {}", inner_message(msg).trim())
     }
+}
+
+/// Lỗi của máy chủ đôi khi về nguyên khối JSON `{"error":{"message":"…"}}`: chỉ lấy câu bên trong.
+fn inner_message(msg: &str) -> String {
+    serde_json::from_str::<Value>(msg.trim())
+        .ok()
+        .and_then(|v| v.pointer("/error/message").and_then(|m| m.as_str()).map(str::to_string))
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or_else(|| msg.to_string())
 }
 
 #[derive(Debug, PartialEq)]
@@ -367,6 +378,8 @@ pub struct TurnReducer {
     emitted: bool,
     /// Lỗi báo giữa lượt mà Codex không tự thử lại.
     error: Option<String>,
+    /// Thread đã hỏng (`systemError`) nhưng chưa biết vì sao: lý do có thể tới ngay sau đó.
+    broken: bool,
 }
 
 impl TurnReducer {
@@ -403,6 +416,9 @@ impl TurnReducer {
                 if params.get("willRetry").and_then(|v| v.as_bool()) != Some(true) {
                     let msg = s(params.get("error").unwrap_or(&Value::Null), "message");
                     if !msg.is_empty() {
+                        if self.broken {
+                            return TurnEvent::Failed(msg);
+                        }
                         self.error = Some(msg);
                     }
                 }
@@ -422,8 +438,17 @@ impl TurnReducer {
             "thread/status/changed" => {
                 let st = params.get("status").unwrap_or(&Value::Null);
                 if s(st, "type") == "systemError" {
+                    // Trạng thái này thường không kèm lý do: lý do thật (hết hạn mức, model không dùng
+                    // được…) nằm ở thông báo "error" ngay trước hoặc ngay sau. Chưa có thì chờ
+                    // (xem `REASON_WAIT`), đừng báo một câu không ai hiểu.
                     let msg = s(st, "message");
-                    TurnEvent::Failed(if msg.is_empty() { "lỗi hệ thống của Codex".to_string() } else { msg })
+                    let msg = if msg.is_empty() { self.error.take().unwrap_or_default() } else { msg };
+                    if msg.is_empty() {
+                        self.broken = true;
+                        TurnEvent::Ignore
+                    } else {
+                        TurnEvent::Failed(msg)
+                    }
                 } else {
                     TurnEvent::Ignore
                 }
@@ -733,10 +758,14 @@ impl Server {
         let mut reducer = TurnReducer::default();
         let mut full = String::new();
         let mut last_event = Instant::now();
+        let mut broken_at: Option<Instant> = None;
         loop {
             if cancel.load(Ordering::SeqCst) {
                 interrupt();
                 return Ok(full);
+            }
+            if reducer.broken && broken_at.get_or_insert_with(Instant::now).elapsed() > REASON_WAIT {
+                return Err(friendly_error("lỗi hệ thống của Codex"));
             }
             match rx.recv_timeout(Duration::from_millis(250)) {
                 Ok((method, params)) => {
@@ -1371,6 +1400,9 @@ mod tests {
         assert!(friendly_error("401 Unauthorized").contains("đăng nhập"));
         assert!(friendly_error("Your refresh token was revoked").contains("đăng nhập"));
         assert_eq!(friendly_error(" You've hit your usage limit. "), "ChatGPT: You've hit your usage limit.");
+        let raw = r#"{"type":"error","status":400,"error":{"type":"invalid_request_error","message":"The 'x' model is not supported."}}"#;
+        assert_eq!(friendly_error(raw), "ChatGPT: The 'x' model is not supported.");
+        assert_eq!(friendly_error(r#"{"status":500}"#), r#"ChatGPT: {"status":500}"#, "không có câu nào thì giữ nguyên");
         // 503 không phải lỗi đăng nhập.
         assert!(!looks_like_auth_error("HTTP error: 503 Service Unavailable"));
     }
@@ -1424,8 +1456,20 @@ mod tests {
             ("turn/completed", json!({"turn":{"status":"failed"}})),
         ]);
         assert_eq!(end, Some(TurnEvent::Failed("model not found".into())));
-        let (_, end) = feed_all(&[("thread/status/changed", json!({"status":{"type":"systemError"}}))]);
-        assert!(matches!(end, Some(TurnEvent::Failed(_))));
+        let (_, end) = feed_all(&[
+            ("error", json!({"error":{"message":"usage limit reached"},"willRetry":false})),
+            ("thread/status/changed", json!({"status":{"type":"systemError"}})),
+        ]);
+        assert_eq!(end, Some(TurnEvent::Failed("usage limit reached".into())), "lý do thật nằm ở thông báo trước");
+        // Lý do tới SAU trạng thái hỏng: chờ nó, đừng kết thúc bằng một câu không có lý do.
+        let broken = ("thread/status/changed", json!({"status":{"type":"systemError"}}));
+        let late = ("error", json!({"error":{"message":"model not supported"},"willRetry":false}));
+        assert_eq!(feed_all(&[broken.clone(), late]).1, Some(TurnEvent::Failed("model not supported".into())));
+        let failed = ("turn/completed", json!({"turn":{"status":"failed","error":{"message":"bad image"}}}));
+        assert_eq!(feed_all(&[broken.clone(), failed]).1, Some(TurnEvent::Failed("bad image".into())));
+        let mut r = TurnReducer::default();
+        assert_eq!(r.feed(broken.0, &broken.1), TurnEvent::Ignore);
+        assert!(r.broken, "vòng lặp dựa vào cờ này để thôi chờ");
         let (_, end) = feed_all(&[("thread/status/changed", json!({"status":{"type":"idle"}}))]);
         assert_eq!(end, None);
     }
@@ -1587,6 +1631,38 @@ mod tests {
             turn_input("read", Some("data:image/png;base64,AAAA")),
             json!([{ "type": "image", "url": "data:image/png;base64,AAAA" }, { "type": "text", "text": "read" }])
         );
+    }
+
+    /// Gợi ý câu trả lời cho một ảnh chụp đoạn chat (reply.rs): TỐN MỘT LƯỢT. Đặt `DC_CODEX_HOME`,
+    /// `DC_REPLY_PNG` (đường dẫn ảnh), rồi `cargo test live_reply_image -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn live_reply_image() {
+        use base64::Engine;
+        let home = PathBuf::from(std::env::var("DC_CODEX_HOME").expect("đặt DC_CODEX_HOME"));
+        let png = std::fs::read(std::env::var("DC_REPLY_PNG").expect("đặt DC_REPLY_PNG")).unwrap();
+        let work = std::env::temp_dir().join(format!("dc-reply-live-{}", std::process::id()));
+        std::fs::create_dir_all(&work).unwrap();
+        let (binary, _) = detect(&work.join("cli"));
+        let server = Server::spawn(&binary.expect("không thấy codex"), &home, &work, true, Box::new(|_| {})).expect("spawn");
+        assert!(server.account().unwrap().is_some(), "CODEX_HOME này chưa đăng nhập");
+        let (system, user) = crate::reply::prompt(&crate::reply::Ask {
+            source: "",
+            image: true,
+            idea: "",
+            target: "",
+            explain: crate::persona::Lang::Vi,
+            context: "",
+        });
+        let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&png));
+        let start = std::time::Instant::now();
+        let raw = server.turn(&system, &user, Some(&url), "", &work, &AtomicBool::new(false), |_| {}).expect("turn");
+        eprintln!("{:.1}s\n{raw}", start.elapsed().as_secs_f32());
+        let out = crate::reply::parse(&raw, crate::reply::MAX_OPTIONS).expect("đúng dạng");
+        assert!(!out.message.is_empty() && !out.gist.is_empty(), "{out:?}");
+        assert!(out.options.iter().all(|o| !o.label.is_empty() && !o.meaning.is_empty() && !o.why.is_empty()), "{out:?}");
+        server.shutdown();
+        let _ = std::fs::remove_dir_all(&work);
     }
 
     /// Đọc chữ thật trong một ảnh PNG qua ChatGPT: TỐN một ít hạn mức. Đặt `DC_CODEX_HOME`

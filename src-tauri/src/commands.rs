@@ -6,7 +6,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::{events, links, llm, naming, note_pins, notes, notify, persona, pins, rewards, selection, store, tts, windows};
+use crate::{events, links, llm, naming, note_pins, notes, notify, persona, pins, reply, rewards, selection, store, tts, windows};
 
 fn lang_name(code: &str) -> &'static str {
     match code {
@@ -222,37 +222,50 @@ pub async fn llm_translate_quick(app: AppHandle, text: String) -> Result<Value, 
     }))
 }
 
+/// 💬 Gợi ý 1–3 câu trả lời cho tin nhắn `source`, hoặc viết lại ý `idea` người dùng tự gõ thành
+/// một câu trả lời (reply.rs). `image_seq` khác 0: tin nhắn nằm trong ảnh vừa chụp (`shot_reply`),
+/// chữ đọc được trả về trong `message`. Lỗi là mã `popup.rpErr.<mã>`, hoặc lý do thật của nhà
+/// cung cấp AI.
 #[tauri::command]
-pub async fn llm_quick_reply(
+pub async fn reply_suggest(
     app: AppHandle,
     source: String,
-    reply: String,
+    idea: String,
     target: String,
-) -> Result<String, String> {
+    image_seq: u64,
+) -> Result<reply::Suggestion, String> {
     let settings = store::load_settings(&app);
-    let target = if target.trim().is_empty() {
-        llm::detect_lang(&source).to_string()
+    let image = image_seq != 0;
+    let (system, user) = reply::prompt(&reply::Ask {
+        source: &source,
+        image,
+        idea: &idea,
+        target: &target,
+        explain: persona::Lang::from_code(&settings.message_language),
+        context: &settings.default_context,
+    });
+    let raw = if image {
+        // Trang không tự quyết được việc gửi ảnh đi: kiểm lại theo Cài đặt.
+        if crate::ocr::ai_mode(&settings.shot_ocr_ai, crate::chat::has_key(&settings)) == "never" {
+            return Err("nokey".into());
+        }
+        let png = crate::shot::reread_png(image_seq).ok_or_else(|| "stale".to_string())?;
+        llm::complete_image(&settings, &system, &user, &png, reply::MAX_TOKENS).await?
     } else {
-        target
+        if source.trim().is_empty() {
+            return Err("nosource".into());
+        }
+        llm::complete(&settings, &system, &user, reply::MAX_TOKENS).await?
     };
-
-    let lang = lang_name(&target);
-    let system = format!(
-        "Bạn giúp người dùng soạn câu trả lời cho một tin nhắn trong môi trường công việc/chat. \
-         TIN NHẮN GỐC là nội dung (câu hỏi / lời đề nghị / câu giao tiếp) mà người dùng cần trả lời — \
-         hãy đọc kỹ để hiểu ngữ cảnh, ý định và mức độ trang trọng. \
-         Ý TRẢ LỜI là nội dung tiếng Việt mà người dùng muốn truyền đạt. \
-         Nhiệm vụ của bạn: soạn một câu trả lời hoàn chỉnh bằng {lang}, diễn đạt đúng ý của người dùng, \
-         trả lời trực tiếp và phù hợp với tin nhắn gốc, giọng điệu tự nhiên, lịch sự, đúng văn phong công việc. \
-         Không dịch máy móc từng chữ — hãy viết lại cho tự nhiên như người bản xứ trả lời. \
-         Chỉ trả về đúng nội dung câu trả lời bằng {lang}, không giải thích, không thêm ngoặc kép."
-    );
-
-    let user = format!(
-        "TIN NHẮN GỐC (cần trả lời):\n{source}\n\nÝ TRẢ LỜI của tôi (tiếng Việt):\n{reply}\n\nHãy soạn câu trả lời bằng {lang}:"
-    );
-
-    llm::complete(&settings, &system, &user, 1200).await
+    let limit = if idea.trim().is_empty() { reply::MAX_OPTIONS } else { 1 };
+    let out = reply::parse(&raw, limit)?;
+    if image && !out.message.is_empty() {
+        // Chữ trong ảnh thành "đoạn đã chọn": tab Dịch và Lưu task dùng được, và lần gợi ý sau
+        // không phải gửi lại ảnh. Người dùng đã bôi đen thứ khác thì để nguyên thứ đó.
+        selection::replace_ocr_text(image_seq, out.message.clone());
+        crate::shot::clear_reread();
+    }
+    Ok(out)
 }
 
 // ── Tasks ───────────────────────────────────────────────────────────────────
@@ -1149,7 +1162,8 @@ pub async fn shot_save(app: AppHandle, window: tauri::WebviewWindow, png: String
 /// 🔎 Đọc chữ trong vùng đã cắt (`png` = ảnh gốc không kèm nét vẽ, vùng đã làm mờ vẫn mờ).
 /// `engine` = "windows": OCR của Windows, ngay trên máy; "ai": gửi vùng ảnh cho mô hình AI
 /// đang dùng (chỉ khi Cài đặt cho phép, xem `shot_ai_mode`).
-/// `action` = "copy": chép chữ vào clipboard; "translate": mở cửa sổ dịch nhanh với chữ đó.
+/// `action` = "copy": chép chữ vào clipboard; "translate": mở cửa sổ dịch nhanh với chữ đó;
+/// "reply": mở bảng gợi ý câu trả lời với chữ đó (khi không được gửi ảnh cho AI, xem `shot_reply`).
 /// Xong thì lớp phủ đóng; lỗi là mã (`shot.err.<mã>`, riêng AI là `ai:<lý do>`) và lớp phủ
 /// ở lại. Mã "lang": Windows có đọc ra chữ nhưng bỏ sót phần lớn (ngôn ngữ trong ảnh chưa
 /// cài gói OCR): không mở bảng dịch với chữ rác, để lớp phủ hướng dẫn cài ngôn ngữ; `force`
@@ -1158,6 +1172,7 @@ pub async fn shot_save(app: AppHandle, window: tauri::WebviewWindow, png: String
 pub async fn shot_ocr(app: AppHandle, png: String, action: String, engine: String, force: bool) -> Result<(), String> {
     let settings = store::load_settings(&app);
     let translate = action == "translate";
+    let reply = action == "reply";
     let run = crate::shot::current_run();
     let ai_mode = crate::ocr::ai_mode(&settings.shot_ocr_ai, crate::chat::has_key(&settings));
     // Ảnh Windows vừa đọc: giữ lại để cửa sổ dịch còn đọc lại bằng AI được (shot.rs REREAD).
@@ -1198,7 +1213,7 @@ pub async fn shot_ocr(app: AppHandle, png: String, action: String, engine: Strin
     if !crate::shot::still_open(run) {
         return Ok(());
     }
-    if !translate {
+    if !translate && !reply {
         let copy = text.clone();
         tauri::async_runtime::spawn_blocking(move || crate::shot::copy_text(&copy))
             .await
@@ -1217,7 +1232,48 @@ pub async fn shot_ocr(app: AppHandle, png: String, action: String, engine: Strin
             }
             windows::open_quick(&app2, x, y);
         });
+    } else if reply {
+        open_reply_at_cursor(&app, move |x, y| {
+            selection::set_ocr_selection(text, x, y);
+        });
     }
+    Ok(())
+}
+
+/// Mở bảng Trả lời ở chỗ con trỏ; `prepare` đặt đoạn đã chọn trước khi bảng hỏi tới nó.
+fn open_reply_at_cursor(app: &AppHandle, prepare: impl FnOnce(i32, i32) + Send + 'static) {
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let (x, y) = app2.cursor_position().map(|p| (p.x as i32, p.y as i32)).unwrap_or((100, 100));
+        prepare(x, y);
+        windows::open_reply(&app2, x, y);
+    });
+}
+
+/// Cửa sổ dịch nhanh vừa tự kéo dài: đừng để phần mới thò ra ngoài màn hình.
+#[tauri::command]
+pub fn keep_on_screen(window: tauri::WebviewWindow) {
+    windows::keep_on_screen(&window);
+}
+
+/// 💬 Gợi ý câu trả lời cho tin nhắn trong vùng đã cắt. Gửi thẳng ảnh cho AI (người dùng vừa bấm
+/// nút nói rõ điều đó) thay vì đọc chữ trước: ảnh cho biết ai nói câu nào. Lớp phủ đóng ngay, bảng
+/// Trả lời hiện ra rồi tự gọi `reply_suggest` với ảnh đang giữ.
+#[tauri::command]
+pub async fn shot_reply(app: AppHandle, png: String) -> Result<(), String> {
+    let settings = store::load_settings(&app);
+    if crate::ocr::ai_mode(&settings.shot_ocr_ai, crate::chat::has_key(&settings)) == "never" {
+        return Err("nokey".into());
+    }
+    let bytes = crate::shot::png_from_data_url(&png).map_err(str::to_string)?;
+    if bytes.len() > crate::ocr::AI_IMAGE_MAX {
+        return Err("big".into());
+    }
+    crate::shot::close(&app);
+    open_reply_at_cursor(&app, move |x, y| {
+        let seq = selection::set_ocr_selection(String::new(), x, y);
+        crate::shot::keep_reread(seq, bytes);
+    });
     Ok(())
 }
 

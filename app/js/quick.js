@@ -1,5 +1,5 @@
 // Quick-translate window: fetch the selection, translate with the default
-// context, show the result + a Copy button. Nothing else.
+// context, show the result + a Copy button. 💬 opens reply suggestions right below (popup-reply.js).
 (function () {
   const { invoke, listen, log } = window.DC;
   const $ = (id) => document.getElementById(id);
@@ -22,6 +22,11 @@
     (TAURI.webviewWindow && TAURI.webviewWindow.getCurrentWebviewWindow);
   const MIN_H = 90;   // logical px — đủ cho 1 dòng + icon
   const MAX_H = 620;
+  const MAX_H_REPLY = 720; // đang mở phần gợi ý trả lời: có tới ba thẻ
+
+  // Trừ thanh tiêu đề: màn hình thấp thì cuộn trong cửa sổ, đừng cao hơn cả màn hình.
+  const maxHeight = () =>
+    Math.min(document.body.classList.contains('replying') ? MAX_H_REPLY : MAX_H, (window.screen.availHeight || 9999) - 48);
 
   let fitting = false;
   let refit = false; // có yêu cầu fit đến trong lúc đang fit → chạy bù 1 lần
@@ -37,7 +42,7 @@
       const wrap = $('wrap');
       const pad = parseFloat(getComputedStyle(document.body).paddingTop) || 0;
       const want = Math.round(
-        Math.max(MIN_H, Math.min(MAX_H, wrap.getBoundingClientRect().height + pad * 2))
+        Math.max(MIN_H, Math.min(maxHeight(), wrap.getBoundingClientRect().height + pad * 2))
       );
       // Bề rộng giữ nguyên (đổi theo tỉ lệ DPI về logical px).
       const dpr = window.devicePixelRatio || 1;
@@ -47,6 +52,8 @@
       const w = Math.round(cur.width / dpr);
       if (LogicalSize) await win.setSize(new LogicalSize(w, want));
       else await win.setSize({ type: 'Logical', width: w, height: want });
+      // Dài ra ở sát đáy màn hình thì phần mới nằm ngoài: Rust đẩy cửa sổ lên cho vừa.
+      if (want > curH) await invoke('keep_on_screen');
     } catch (e) {
       log('[quick] fitHeight: ' + e);
     } finally {
@@ -73,6 +80,9 @@
     canReread = false;
     paintReplace();
     paintReread();
+    $('foot').hidden = true;
+    showReply(false);
+    window.ReplyPanel.reset();
     $('source').textContent = '...';
     resultKey = 'quick.translating';
     sourceKey = '';
@@ -100,6 +110,7 @@
     canReplace = !!sel.replace;
     canReread = !!sel.reread;
     paintReread();
+    $('foot').hidden = false; // khỏi chờ dịch xong mới trả lời được
     try {
       // Empty context → Rust falls back to the default context from Settings.
       // Rust tự lấy đích + ngữ cảnh từ Cài đặt; đoạn đã là ngôn ngữ đích thì mô hình dịch
@@ -158,6 +169,22 @@
     paintReplace();
   });
 
+  // 💬 Gợi ý trả lời cho đúng đoạn đang hiện, mở ra ngay dưới bản dịch.
+  function showReply(on) {
+    $('reply').hidden = !on;
+    document.body.classList.toggle('replying', on);
+  }
+  window.ReplyPanel.init({
+    manual: () => false,
+    source: () => ({ text: lastSource, imageSeq: 0 }),
+    gotMessage() {},
+  });
+  $('replyBtn').addEventListener('click', () => {
+    $('foot').hidden = true; // từ giờ dùng nút ✨ Gợi ý lại
+    showReply(true);
+    window.ReplyPanel.suggest();
+  });
+
   // 🤖 Đọc lại bằng AI: OCR của Windows gặp ngôn ngữ nó không có gói thì trả chữ rác chứ
   // không báo lỗi. Rust gửi lại chính vùng ảnh đó cho AI, thay chữ gốc, rồi dịch lại.
   function paintReread() {
@@ -204,6 +231,7 @@
     if (resultKey) $('result').textContent = T(resultKey);
     if (sourceKey) $('source').textContent = T(sourceKey);
     $('toggleSrcBtn').title = $('srcBox').classList.contains('show') ? T('quick.hideSource') : T('quick.showSource');
+    window.ReplyPanel.relabel();
   });
 
   listen('quick-refresh', run);

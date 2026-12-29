@@ -34,6 +34,8 @@ const FLOWER_H: f64 = 30.0;
 // Ring cho đoạn văn bôi đen (nhấn giữ bông hoa). Vừa đủ cho bán kính 62 mà
 // flower-menu.js yêu cầu: 62 + nửa item (17) + lề (8) = 87 mỗi phía.
 const FLOWER_MENU_SIZE: f64 = 180.0;
+/// Chiều cao tối thiểu của bảng Trợ lý văn bản khi mở ở tab Trả lời (logical px).
+const REPLY_H: f64 = 660.0;
 
 // Keep the flower (a tiny no-activate button) from stealing focus from the app
 // the user just selected text in.
@@ -326,7 +328,8 @@ pub fn hide_flower_menu(app: &AppHandle) {
 
 // Một entry trên ring: mở đúng cửa sổ tương ứng rồi ẩn ring đi.
 //   "translate" → cửa sổ dịch nhanh
-//   "reply" / "task" / "full" → popup 3 tab, mở sẵn tab tương ứng
+//   "reply" → popup, tab Trả lời, gợi ý câu trả lời ngay
+//   "task" / "full" → popup 3 tab, mở sẵn tab tương ứng
 //   "note" → bảng Ghi chú, ô soạn điền sẵn đoạn vừa bôi đen
 //   "ask" → Quick Chat của pet, kèm đoạn vừa bôi đen
 pub fn flower_menu_action(app: &AppHandle, action: &str) {
@@ -335,7 +338,7 @@ pub fn flower_menu_action(app: &AppHandle, action: &str) {
     hide_flower_menu(app);
     match action {
         "translate" => open_quick(app, x, y),
-        "reply" => open_popup_tab(app, x, y, "reply"),
+        "reply" => open_reply(app, x, y),
         "task" => open_popup_tab(app, x, y, "task"),
         // Lưu ghi chú: mở bảng Ghi chú, ô soạn điền sẵn đoạn vừa bôi đen.
         "note" => {
@@ -371,11 +374,55 @@ pub(crate) fn open_quick(app: &AppHandle, x: i32, y: i32) {
     }
 }
 
+/// 💬 Bảng Trả lời: mở ra là gợi ý luôn (popup.js). Cao hơn mặc định vì có tới ba cách trả lời
+/// kèm giải thích; người dùng đã kéo cao hơn nữa thì giữ nguyên.
+pub fn open_reply(app: &AppHandle, x: i32, y: i32) {
+    if let Some(w) = app.get_webview_window("popup") {
+        if let (Ok(size), Ok(scale)) = (w.inner_size(), w.scale_factor()) {
+            let room = match w.monitor_from_point(x as f64, y as f64) {
+                Ok(Some(m)) => m.work_area().size.height.saturating_sub((40.0 * scale) as u32),
+                _ => u32::MAX,
+            };
+            let want = ((REPLY_H * scale) as u32).min(room);
+            if size.height < want {
+                let _ = w.set_size(tauri::PhysicalSize::new(size.width, want));
+            }
+        }
+    }
+    open_popup_tab(app, x, y, "reply");
+}
+
+/// Đặt cửa sổ `size` ở (x, y) mà vẫn nằm gọn trong vùng làm việc `area` (x, y, rộng, cao).
+fn keep_inside(x: i32, y: i32, size: (i32, i32), area: (i32, i32, i32, i32)) -> (i32, i32) {
+    let (ax, ay, aw, ah) = area;
+    (x.clamp(ax, (ax + aw - size.0).max(ax)), y.clamp(ay, (ay + ah - size.1).max(ay)))
+}
+
+/// Đẩy cửa sổ đang hiện vào lại trong màn hình nếu nó thò ra ngoài (sau khi tự đổi kích thước).
+pub fn keep_on_screen(w: &tauri::WebviewWindow) {
+    let (Ok(Some(m)), Ok(p), Ok(s)) = (w.current_monitor(), w.outer_position(), w.outer_size()) else { return };
+    let a = m.work_area();
+    let area = (a.position.x, a.position.y, a.size.width as i32, a.size.height as i32);
+    let (x, y) = keep_inside(p.x, p.y, (s.width as i32, s.height as i32), area);
+    if (x, y) != (p.x, p.y) {
+        let _ = w.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
 // `tab` ("translate" | "reply" | "task") tells the popup which tab to open on.
 fn open_popup_tab(app: &AppHandle, x: i32, y: i32, tab: &str) {
     dbg_log(&format!("[windows] open_popup ENTER ({x},{y}) tab={tab}"));
-    let pos = PhysicalPosition::new(x, y);
     if let Some(w) = app.get_webview_window("popup") {
+        // Bôi đen (hay chụp) ở góc dưới màn hình thì bảng không được thò ra ngoài.
+        let pos = match (w.monitor_from_point(x as f64, y as f64), w.outer_size()) {
+            (Ok(Some(m)), Ok(s)) => {
+                let a = m.work_area();
+                let area = (a.position.x, a.position.y, a.size.width as i32, a.size.height as i32);
+                let (x, y) = keep_inside(x, y, (s.width as i32, s.height as i32), area);
+                PhysicalPosition::new(x, y)
+            }
+            _ => PhysicalPosition::new(x, y),
+        };
         let _ = w.set_position(pos);
         let _ = w.show();
         let _ = w.unminimize();
@@ -1012,5 +1059,19 @@ mod settings_pet_tests {
     fn strip_width_matches_the_stylesheet() {
         let css = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../app/settings.css")).unwrap();
         assert!(css.contains("--stage: clamp(140px, 22vw, 210px);"), "sửa cả settings_stage_width");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reply_panel_never_opens_off_the_screen() {
+        let area = (0, 0, 1920, 1040);
+        assert_eq!(keep_inside(300, 200, (400, 660), area), (300, 200), "đủ chỗ thì để nguyên");
+        assert_eq!(keep_inside(1900, 1000, (400, 660), area), (1520, 380));
+        // Màn hình phụ bên trái, và bảng cao hơn cả vùng làm việc: bám góc trên-trái.
+        assert_eq!(keep_inside(-1900, 900, (400, 660), (-1920, 0, 1920, 600)), (-1900, 0));
     }
 }

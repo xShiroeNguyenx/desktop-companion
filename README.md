@@ -75,7 +75,7 @@
   starts with Windows. Right-click for the **radial menu**.
 - **Translate** — select text in **any** app → a 🌸 flower appears near the cursor
   → **click** for an instant translation, or **press-and-hold** to fan out a
-  **radial menu**: 🌐 translate · 📋 copy · 💬 reply · 💭 ask the pet · 📝 save as task ·
+  **radial menu**: 🌐 translate · 📋 copy · 💬 suggest a reply · 💭 ask the pet · 📝 save as task ·
   🗒️ save as note · 🗂️ full panel. **Ctrl+C** (while the flower is up) still copies the selected text.
   Text that is already in your target language is translated into a second language you pick
   (Settings → *🌐 Translation*, English by default) instead of coming back unchanged.
@@ -91,8 +91,9 @@
   **Ctrl+C** to copy the image or **Ctrl+S** to save a PNG. 🌐 translates the text inside the
   selection and 📄 copies it (Windows' offline OCR, for the languages Windows has installed; when
   it can't read the text, *🤖 Read with AI* sends the selected area to your AI provider, which reads any language),
+  💬 suggests replies to the chat message in the picture (sends the selected area to your AI provider),
   and 📌 pins the image on the screen. The picture never leaves your
-  computer unless you use *Read with AI*. Change the shortcut in Settings → *📸 Screenshot* (type `PrintScreen` to use that key).
+  computer unless you use *Read with AI* or 💬. Change the shortcut in Settings → *📸 Screenshot* (type `PrintScreen` to use that key).
 - **Chat with the pet** — right-click → 💬 **Quick Chat**. The reply streams into
   the bubble word by word and the pet's face changes with the mood of what it
   says. It knows the time and your unfinished tasks, remembers the last 10 turns
@@ -291,8 +292,10 @@
   width and padding, so they line up on both edges. Pinned widgets and notes
   stay on the desktop when you press **Win+D** (switch it off there if you
   prefer them hidden).
-- **Quick reply** — select a message, type your reply in Vietnamese, and the AI
-  composes a natural reply in the message's language (English / Japanese / …).
+- **Reply suggestions** — select a message and pick 💬 on the flower, press 💬 under a quick
+  translation, or capture the chat and press 💬 on the screenshot toolbar: the AI suggests 2 or 3
+  replies in the message's language (English / Japanese / …), a short friendly one first, each with
+  its meaning and why it fits. Copy one and send it yourself. Or type your idea in casual Vietnamese and get it as a proper reply.
 - **Text assistant without selecting** — right-click → 🗂️ **Open full view** opens
   the assistant next to the pet with an empty box: type or paste text, then
   translate, reply or save it as a task.
@@ -366,8 +369,8 @@ else still works.
    or Gemini → paste your key; or ChatGPT → **Sign in to ChatGPT** (opens your
    browser). Then **Save**.
 2. **Translate** — select text anywhere → click the 🌸 flower.
-3. **Reply** — select a message → press-and-hold the flower → pick 💬 **Reply** →
-   type in Vietnamese → **Generate**.
+3. **Reply** — select a message → press-and-hold the flower → pick 💬 **Suggest a reply** →
+   **Copy** the one you like, or type your own idea in Vietnamese → **Turn it into a reply**.
 4. **Tasks** — tray → **Tasks**, or pick 📝 **Save as task** on the flower's radial
    menu.
 5. **Chat** — right-click the pet → 💬 **Quick Chat** → type → `Enter`.
