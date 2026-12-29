@@ -1,6 +1,6 @@
 [package]
 name = "desktop-companion"
-version = "0.13.1"
+version = "0.13.2"
 edition = "2021"
 description = "Standalone Live2D desktop pet"
 license = "MIT"
@@ -41,10 +41,12 @@ ring = "0.17"
 png = "0.18"
 # Audio TTS gửi sang webview dạng base64.
 base64 = "0.22"
-# Gói model Live2D tải riêng (model_pack.rs): zip Stored (không nén, không kéo
-# thêm crate nén) và kiểm chữ ký manifest bằng khoá updater. Cùng bản với
-# tauri-plugin-updater nên không thêm gì vào lockfile.
-zip = { version = "4", default-features = false }
+# Gói model Live2D tải riêng (model_pack.rs): zip Stored và kiểm chữ ký manifest bằng
+# khoá updater, cùng bản với tauri-plugin-updater. Thêm deflate (thuần Rust) để 📦 thả
+# file vào pet nén / giải nén được .zip thường (archive.rs).
+zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# 📦 .7z (archive.rs): chỉ LZMA / LZMA2 và các bộ lọc, không kéo thêm bộ mã hoá.
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress"] }
 minisign-verify = "0.2"
 
 [dev-dependencies]
@@ -120,6 +122,25 @@ windows = { version = "0.61", features = [
 # vẫn đủ; backtrace trong thư viện chỉ còn tên hàm, không có số dòng.
 [profile.dev.package."*"]
 debug = false
+
+# Nén / giải nén (archive.rs) không tối ưu thì chậm hàng chục lần: tối ưu riêng mấy crate
+# này cả ở bản debug, và ưu tiên tốc độ hơn kích thước ở bản release.
+[profile.dev.package.lzma-rust2]
+opt-level = 3
+debug = false
+[profile.dev.package.sevenz-rust2]
+opt-level = 3
+debug = false
+[profile.dev.package.zlib-rs]
+opt-level = 3
+debug = false
+[profile.dev.package.crc32fast]
+opt-level = 3
+debug = false
+[profile.release.package.lzma-rust2]
+opt-level = 3
+[profile.release.package.zlib-rs]
+opt-level = 3
 
 [profile.release]
 opt-level = "s"

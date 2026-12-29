@@ -9,7 +9,7 @@ export const LABELS = {
     settings: '⚙️ Mở Cài đặt', pet: 'em',
     steps: [
       ['🌸 Bôi đen là có hoa', 'Bôi đen chữ ở bất kỳ app nào (hoặc nhấn {hotkey}) → bông hoa hiện cạnh con trỏ. Bấm để dịch, nhấn giữ để mở menu: trả lời, hỏi {pet}, lưu task, ghi chú.'],
-      ['💞 Chuột phải vào {pet}', 'Mở menu tròn: Chat nhanh, Công việc, Ghi chú, widget, mini game, Bộ sưu tập 🍬… Kéo {pet} đi đâu cũng được, giữ Ctrl + lăn chuột để đổi cỡ.'],
+      ['💞 Chuột phải vào {pet}', 'Mở menu tròn: Chat nhanh, Công việc, Ghi chú, widget, mini game, Bộ sưu tập 🍬… Kéo {pet} đi đâu cũng được, giữ Ctrl + lăn chuột để đổi cỡ. Thả file vào {pet} để nén hoặc giải nén.'],
       ['🖱️ Bấm xuyên qua {pet}', 'Bật click-through ở biểu tượng khay: chuột đi xuyên qua {pet} xuống app phía sau. Lúc đó giữ Ctrl + chuột phải vào {pet} vẫn mở được menu.'],
       ['🔊 {pet} nói được thành tiếng', 'Lời chào, lời nhắc nghỉ, chuyện thời tiết… {pet} nói bằng tiếng Việt. Đổi giọng (hai giọng Việt, Nhật, Anh) hay tắt tiếng: chuột phải vào {pet} → Âm thanh.'],
       ['🔑 Trò chuyện, dịch bằng AI', 'Ở Cài đặt → 🤖 Trí tuệ nhân tạo: đăng nhập tài khoản ChatGPT để dùng hạn mức của gói, hoặc nhập API key của Anthropic (Claude) / Google (Gemini). Key cất trong két bảo mật của Windows, chỉ gửi tới nhà cung cấp bạn chọn.', true],
@@ -21,7 +21,7 @@ export const LABELS = {
     settings: '⚙️ 設定を開く', pet: 'ペット',
     steps: [
       ['🌸 選択するとお花', 'どのアプリでもテキストを選択（または {hotkey}）→ カーソルの横にお花が出ます。クリックで翻訳、長押しでメニュー：返信・{pet}に質問・タスク保存・メモ。'],
-      ['💞 {pet}を右クリック', '円形メニュー：クイックチャット・タスク・メモ・ウィジェット・ミニゲーム・コレクション🍬… {pet}はドラッグで好きな場所へ、Ctrl + ホイールで大きさを変えられます。'],
+      ['💞 {pet}を右クリック', '円形メニュー：クイックチャット・タスク・メモ・ウィジェット・ミニゲーム・コレクション🍬… {pet}はドラッグで好きな場所へ、Ctrl + ホイールで大きさを変えられます。ファイルを{pet}に落とすと圧縮・解凍できます。'],
       ['🖱️ {pet}を素通りクリック', 'トレイからクリック透過をオンにすると、マウスが{pet}を通り抜けて後ろのアプリに届きます。そのときも Ctrl + 右クリックでメニューを開けます。'],
       ['🔊 {pet}は声でも話します', 'あいさつ・休憩のお知らせ・天気のひとことを声に出します。いまはベトナム語だけなので、聞くには文字の言語と声をベトナム語にしてください。声の切り替えとミュートは、{pet}を右クリック → サウンド。'],
       ['🔑 AI でおしゃべり・翻訳', '設定 → 🤖 AI で ChatGPT アカウントにログインしてプランの利用枠を使うか、Anthropic（Claude）か Google（Gemini）の API キーを入力してください。キーは Windows の資格情報マネージャーに保存され、選んだプロバイダーにだけ送られます。', true],
@@ -33,7 +33,7 @@ export const LABELS = {
     settings: '⚙️ Open Settings', pet: 'me',
     steps: [
       ['🌸 Select text, get a flower', 'Select text in any app (or press {hotkey}) and a flower appears by the cursor. Click it to translate, press and hold for more: reply, ask {pet}, save as task or note.'],
-      ['💞 Right-click {pet}', 'Opens the ring menu: quick chat, tasks, notes, widgets, mini games, the 🍬 Collection… Drag {pet} anywhere, and hold Ctrl + scroll to resize.'],
+      ['💞 Right-click {pet}', 'Opens the ring menu: quick chat, tasks, notes, widgets, mini games, the 🍬 Collection… Drag {pet} anywhere, and hold Ctrl + scroll to resize. Drop files on {pet} to compress or unpack them.'],
       ['🖱️ Click right past {pet}', 'Turn on click-through from the tray icon and the mouse goes through {pet} to the app behind. Ctrl + right-click on {pet} still opens the menu.'],
       ['🔊 Spoken lines', 'Greetings, break reminders and weather remarks can be said out loud. They are in Vietnamese only for now: set both the text language and the voice to Vietnamese to hear them. Change the voice or mute: right-click {pet} → Sound.'],
       ['🔑 Chat and translate with AI', 'In Settings → 🤖 AI, sign in with your ChatGPT account to use the limit of your plan, or add an Anthropic (Claude) or Google (Gemini) API key. The key is kept in the Windows credential store and only sent to the provider you pick.', true],
@@ -251,7 +251,7 @@ function open(data) {
  * thử lại sau. `onAccept` chạy khi bấm đồng ý.
  */
 export function openVoiceOffer(onAccept) {
-  if (card || document.querySelector('.naming-card')) return false;
+  if (card || document.querySelector('.naming-card, .fd-card')) return false;
   mountCard(VOICE_OFFER.title);
   ctx = null;
   const foot = el('div', 'tc-foot');

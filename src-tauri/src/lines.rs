@@ -36,6 +36,36 @@ pub enum Key {
     NameSaved,
     NameFailed,
     // ── Trí nhớ (memory_store.rs). Biến: {what}, {date}.
+    /// 📦 Thả file vào pet (file_drop.rs): câu pet nói và chữ trên thẻ.
+    FileHover,
+    FileBusy,
+    FilePacking,
+    FileChecking,
+    FileUnpacking,
+    FilePacked,
+    FilePackedSame,
+    FileUnpacked,
+    FileLooking,
+    FileAskPack,
+    FileAskUnpack,
+    FileForeign,
+    FileCount,
+    FileInside,
+    FileKept,
+    FileOut,
+    FileSkipped,
+    FileCancelled,
+    FilePassword,
+    FileUnsupported,
+    FileBroken,
+    FileUnsafe,
+    FileDiskFull,
+    FileNoSpace,
+    FileTooMany,
+    FileWholeDrive,
+    FileNothing,
+    FileDenied,
+    FileFailed,
     MemoryAsk,
     MemoryOn,
     MemoryOff,
@@ -229,6 +259,35 @@ impl Key {
         Key::TaskFailed,
         Key::NameSaved,
         Key::NameFailed,
+        Key::FileHover,
+        Key::FileBusy,
+        Key::FilePacking,
+        Key::FileChecking,
+        Key::FileUnpacking,
+        Key::FilePacked,
+        Key::FilePackedSame,
+        Key::FileUnpacked,
+        Key::FileLooking,
+        Key::FileAskPack,
+        Key::FileAskUnpack,
+        Key::FileForeign,
+        Key::FileCount,
+        Key::FileInside,
+        Key::FileKept,
+        Key::FileOut,
+        Key::FileSkipped,
+        Key::FileCancelled,
+        Key::FilePassword,
+        Key::FileUnsupported,
+        Key::FileBroken,
+        Key::FileUnsafe,
+        Key::FileDiskFull,
+        Key::FileNoSpace,
+        Key::FileTooMany,
+        Key::FileWholeDrive,
+        Key::FileNothing,
+        Key::FileDenied,
+        Key::FileFailed,
         Key::MemoryAsk,
         Key::MemoryOn,
         Key::MemoryOff,
@@ -357,6 +416,27 @@ impl Key {
             | Key::TaskFailed
             | Key::NameSaved
             | Key::NameFailed
+            | Key::FileLooking
+            | Key::FileAskPack
+            | Key::FileAskUnpack
+            | Key::FileForeign
+            | Key::FileCount
+            | Key::FileInside
+            | Key::FileKept
+            | Key::FileOut
+            | Key::FileSkipped
+            | Key::FileCancelled
+            | Key::FilePassword
+            | Key::FileUnsupported
+            | Key::FileBroken
+            | Key::FileUnsafe
+            | Key::FileDiskFull
+            | Key::FileNoSpace
+            | Key::FileTooMany
+            | Key::FileWholeDrive
+            | Key::FileNothing
+            | Key::FileDenied
+            | Key::FileFailed
             | Key::MemoryAsk
             | Key::MemoryOn
             | Key::MemoryOff
@@ -401,6 +481,18 @@ impl Key {
             | Key::DeletedNote => &["task"],
             Key::TaskFailed => &["task", "err"],
             Key::NameFailed => &["err"],
+            Key::FileCount => &["n", "size"],
+            Key::FileInside => &["n", "size"],
+            Key::FileSkipped => &["n", "what"],
+            Key::FilePacked => &["from", "to"],
+            Key::FilePackedSame => &["to"],
+            Key::FileUnpacked => &["n"],
+            Key::FileOut => &["n"],
+            Key::FileBroken => &["what"],
+            Key::FileDenied => &["what"],
+            Key::FileNoSpace => &["need", "free"],
+            Key::FileTooMany => &["n"],
+            Key::FileFailed => &["err"],
             Key::MemorySaved | Key::MemoryForgot => &["what"],
             Key::MemorySavedOn => &["what", "date"],
             Key::DueToday | Key::EventToday | Key::TaskSavedDue => &["task", "time"],
@@ -590,6 +682,194 @@ pub fn templates(key: Key, lang: Lang) -> &'static [&'static str] {
         (NameFailed, En) => &["⚠️ Couldn't change my name: {err}"],
 
         // ── Trí nhớ ─────────────────────────────────────────────────────────
+        (FileHover, Vi) => &[
+            "📦 Thả vào đây cho {me} nha~",
+            "Cho {me} hả? Thả đi, thả đi~ 📦",
+        ],
+        (FileHover, Ja) => &[
+            "📦 ここに落としてね～",
+            "わたしにくれるの？落として落として～📦",
+        ],
+        (FileHover, En) => &[
+            "📦 Drop it right here~",
+            "For me? Drop it, drop it~ 📦",
+        ],
+
+        (FileBusy, Vi) => &[
+            "Khoan khoan, {me} đang nhai dở~ Xong cái này rồi {you} đưa tiếp nha!",
+            "Miệng {me} đang đầy rồi á~ Chờ {me} xíu nha!",
+        ],
+        (FileBusy, Ja) => &[
+            "まってまって、まだもぐもぐ中～これが終わったら次をちょうだいね！",
+            "お口がいっぱいだよ～ちょっと待ってね！",
+        ],
+        (FileBusy, En) => &[
+            "Wait wait, I'm still chewing~ Give me the next one after this!",
+            "My mouth is full~ Just a moment!",
+        ],
+
+        (FilePacking, Vi) => &[
+            "Măm măm… {me} đang nén nè",
+            "Nhồm nhoàm… đang nén, {you} chờ xíu nha",
+        ],
+        (FilePacking, Ja) => &[
+            "もぐもぐ…圧縮中だよ",
+            "むしゃむしゃ…圧縮してるから待っててね",
+        ],
+        (FilePacking, En) => &[
+            "Nom nom… compressing",
+            "Munch munch… compressing, hang on",
+        ],
+
+        (FileChecking, Vi) => &[
+            "Nén xong rồi, {me} đang kiểm lại cho chắc…",
+            "Để {me} mở ra xem có đủ không đã…",
+        ],
+        (FileChecking, Ja) => &[
+            "圧縮できたよ、念のため確認中…",
+            "ちゃんと全部あるか、開けて確かめてるね…",
+        ],
+        (FileChecking, En) => &[
+            "Done compressing, double-checking it now…",
+            "Let me open it and make sure it's all there…",
+        ],
+
+        (FileUnpacking, Vi) => &[
+            "Để {me} bung ra cho {you}…",
+            "{Me} đang mở gói nè…",
+        ],
+        (FileUnpacking, Ja) => &[
+            "いま広げてるよ…",
+            "包みを開けてるところ…",
+        ],
+        (FileUnpacking, En) => &[
+            "Unpacking it for you…",
+            "Opening the package…",
+        ],
+
+        (FilePacked, Vi) => &[
+            "Ngon quá~ {from} giờ chỉ còn {to} thôi nè!",
+            "Xong rồi nè! {from} gọn lại còn {to}~",
+        ],
+        (FilePacked, Ja) => &[
+            "ごちそうさま～{from} が {to} になったよ！",
+            "できたよ！{from} が {to} に小さくなったの～",
+        ],
+        (FilePacked, En) => &[
+            "Yum~ {from} is only {to} now!",
+            "All done! {from} shrank to {to}~",
+        ],
+
+        (FilePackedSame, Vi) => &[
+            "Xong rồi nè! Mấy file này vốn đã nén sẵn nên chỉ xuống được {to} thôi á~",
+            "Gói gọn thành một file rồi nha! Còn dung lượng thì vẫn {to}, vì bên trong nén sẵn rồi~",
+        ],
+        (FilePackedSame, Ja) => &[
+            "できたよ！もともと圧縮済みのファイルだから、{to} までしか減らなかったの～",
+            "ひとつにまとめたよ！中身が圧縮済みだから、大きさは {to} のままだね～",
+        ],
+        (FilePackedSame, En) => &[
+            "Done! These were already compressed, so it only got down to {to}~",
+            "Packed into one file! It is still {to}, since the contents were already compressed~",
+        ],
+
+        (FileUnpacked, Vi) => &[
+            "Xong rồi nè! {Me} bung ra {n} file cho {you} rồi đó~",
+            "Mở gói xong! Có {n} file bên trong nha~",
+        ],
+        (FileUnpacked, Ja) => &[
+            "できたよ！{n} 個のファイルを取り出したよ～",
+            "開封完了！中に {n} 個のファイルがあったよ～",
+        ],
+        (FileUnpacked, En) => &[
+            "Done! I took out {n} file(s) for you~",
+            "Unpacked! There were {n} file(s) inside~",
+        ],
+
+        (FileLooking, Vi) => &["{Me} đang xem bên trong…"],
+        (FileLooking, Ja) => &["中身を見てるよ…"],
+        (FileLooking, En) => &["Looking inside…"],
+
+        (FileAskPack, Vi) => &["{Me} nén lại giúp {you} nha?"],
+        (FileAskPack, Ja) => &["わたしが圧縮しようか？"],
+        (FileAskPack, En) => &["Shall I compress it for you?"],
+
+        (FileAskUnpack, Vi) => &["{Me} giải nén giúp {you} nha?"],
+        (FileAskUnpack, Ja) => &["わたしが解凍しようか？"],
+        (FileAskUnpack, En) => &["Shall I unpack it for you?"],
+
+        (FileForeign, Vi) => &["Loại này {me} chưa mở được. {You} mở bằng ứng dụng trên máy nha?"],
+        (FileForeign, Ja) => &["この形式はまだ開けないの。パソコンのアプリで開く？"],
+        (FileForeign, En) => &["I can't open this kind yet. Open it with an app on this computer?"],
+
+        (FileCount, Vi) => &["{n} file · {size}"],
+        (FileCount, Ja) => &["{n} ファイル · {size}"],
+        (FileCount, En) => &["{n} file(s) · {size}"],
+
+        (FileInside, Vi) => &["{n} file · bung ra {size}"],
+        (FileInside, Ja) => &["{n} ファイル · 解凍後 {size}"],
+        (FileInside, En) => &["{n} file(s) · {size} unpacked"],
+
+        (FileKept, Vi) => &["File gốc vẫn còn nguyên."],
+        (FileKept, Ja) => &["元のファイルはそのままだよ。"],
+        (FileKept, En) => &["The original files are untouched."],
+
+        (FileOut, Vi) => &["{n} file đã bung ra"],
+        (FileOut, Ja) => &["{n} ファイルを解凍しました"],
+        (FileOut, En) => &["{n} file(s) unpacked"],
+
+        (FileSkipped, Vi) => &["⚠️ {n} mục không lấy được nên {me} bỏ qua: {what}"],
+        (FileSkipped, Ja) => &["⚠️ {n} 件は扱えなくて飛ばしたよ：{what}"],
+        (FileSkipped, En) => &["⚠️ Skipped {n} item(s) I could not handle: {what}"],
+
+        (FileCancelled, Vi) => &["Dạ, {me} dừng rồi. Không để lại file dở dang nào đâu."],
+        (FileCancelled, Ja) => &["うん、やめたよ。途中のファイルは残してないからね。"],
+        (FileCancelled, En) => &["Okay, stopped. Nothing half-done was left behind."],
+
+        (FilePassword, Vi) => &["File này có mật khẩu, {me} chưa mở được. {You} mở bằng 7-Zip hay WinRAR giúp {me} nha."],
+        (FilePassword, Ja) => &["パスワード付きのファイルはまだ開けないの。7-Zip や WinRAR で開いてね。"],
+        (FilePassword, En) => &["This one has a password, which I can't open yet. Please use 7-Zip or WinRAR."],
+
+        (FileUnsupported, Vi) => &["File này nén theo kiểu {me} chưa đọc được. {You} mở bằng 7-Zip hay WinRAR giúp {me} nha."],
+        (FileUnsupported, Ja) => &["この圧縮方式はまだ読めないの。7-Zip や WinRAR で開いてね。"],
+        (FileUnsupported, En) => &["It uses a compression method I can't read yet. Please use 7-Zip or WinRAR."],
+
+        (FileBroken, Vi) => &["{what} bị hỏng hoặc bị thiếu nên {me} không mở được. {You} thử tải lại xem sao nha."],
+        (FileBroken, Ja) => &["{what} は壊れているか、途中で切れているみたい。もう一度ダウンロードしてみてね。"],
+        (FileBroken, En) => &["{what} is damaged or incomplete, so I could not open it. Try downloading it again."],
+
+        (FileUnsafe, Vi) => &["🙅 File này muốn ghi ra ngoài thư mục giải nén, trông không an toàn nên {me} không mở đâu."],
+        (FileUnsafe, Ja) => &["🙅 このファイルは解凍先の外に書き込もうとしているよ。危なそうだから開かないね。"],
+        (FileUnsafe, En) => &["🙅 This file tries to write outside its folder. That looks unsafe, so I did not open it."],
+
+        (FileDiskFull, Vi) => &["Ổ đĩa hết chỗ mất rồi. {You} dọn bớt rồi thả lại cho {me} nha."],
+        (FileDiskFull, Ja) => &["ディスクがいっぱいになっちゃった。空きを作ってからもう一度ちょうだいね。"],
+        (FileDiskFull, En) => &["The disk is full. Free up some space and give it to me again."],
+
+        (FileNoSpace, Vi) => &["Bung ra cần {need} mà ổ đĩa chỉ còn {free}. {You} dọn bớt rồi thả lại cho {me} nha."],
+        (FileNoSpace, Ja) => &["解凍に {need} 必要だけど、空きは {free} しかないの。空きを作ってからもう一度ね。"],
+        (FileNoSpace, En) => &["Unpacking needs {need} but only {free} is free. Free up some space and try again."],
+
+        (FileTooMany, Vi) => &["Nhiều quá! {Me} chỉ ăn được tối đa {n} mục một lần thôi á."],
+        (FileTooMany, Ja) => &["多すぎるよ！一度に食べられるのは {n} 個までなの。"],
+        (FileTooMany, En) => &["That's too much! I can only take {n} items at a time."],
+
+        (FileWholeDrive, Vi) => &["Cả ổ đĩa thì {me} ăn không nổi đâu~ {You} thả từng thư mục thôi nha."],
+        (FileWholeDrive, Ja) => &["ドライブまるごとは食べきれないよ～フォルダーごとにちょうだいね。"],
+        (FileWholeDrive, En) => &["I can't eat a whole drive~ Give me one folder at a time."],
+
+        (FileNothing, Vi) => &["Bên trong không có file nào {me} đọc được hết."],
+        (FileNothing, Ja) => &["読めるファイルが入ってなかったよ。"],
+        (FileNothing, En) => &["There's no file in there that I can read."],
+
+        (FileDenied, Vi) => &["{Me} không được phép đọc hoặc ghi ở \"{what}\". File có thể đang mở trong ứng dụng khác, hoặc thư mục này bị khoá."],
+        (FileDenied, Ja) => &["「{what}」を読み書きできなかったよ。ほかのアプリで開いているか、フォルダーがロックされているかも。"],
+        (FileDenied, En) => &["I was not allowed to read or write \"{what}\". It may be open in another app, or the folder is locked."],
+
+        (FileFailed, Vi) => &["{Me} chưa làm được: {err}"],
+        (FileFailed, Ja) => &["うまくいかなかったよ：{err}"],
+        (FileFailed, En) => &["That didn't work: {err}"],
+
         (MemoryAsk, Vi) => &["{Me} nhớ những điều {you} kể để lần sau nói chuyện nhé?"],
         (MemoryAsk, Ja) => &["{you}が話してくれたこと、覚えておいてもいい？"],
         (MemoryAsk, En) => &["May I remember the things you tell me for next time?"],

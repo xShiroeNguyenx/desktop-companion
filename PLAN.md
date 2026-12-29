@@ -2669,3 +2669,56 @@ memory_store.rs: memory.bin (mã hoá) ──► memory::pick(câu hỏi) ──
 1. **Bật:** hỏi một lần ở lượt chat đầu (22.2).
 2. **Chuyện sức khoẻ, tiền bạc, gia đình:** chỉ ghi khi được nhờ nhớ.
 3. **Số version:** v0.13.1 cho Phase 33.
+
+---
+
+## 23. 📦 Thả file vào pet: nén và giải nén (Phase 36 code 2026-12-29, ship ở v0.13.2)
+
+Không cạnh tranh với WinRAR / 7-Zip: cái đáng làm là cách dùng (thả vào pet, pet "ăn"), không phải tỉ
+lệ nén. Nhận kéo thả xong thì sau này dùng lại được cho việc khác (thả ảnh để hỏi AI…).
+
+### 23.1 Người dùng thấy gì
+
+- Kéo file tới pet: viền "thả vào đây". Thả: thẻ hỏi, chưa ghi gì ra đĩa trước khi bấm nút.
+- File thường / thư mục / lẫn lộn → nén `.7z` hoặc `.zip`. Toàn `.zip` / `.7z` → giải nén. Đúng một file
+  `.rar`, `.tar`, `.gz`… → mời mở bằng app của máy.
+- Thẻ tiến độ có nút Dừng; xong thì "12,4 MB → 1,3 MB" và nút Mở thư mục.
+
+### 23.2 Quyết định
+
+1. **Không bao giờ xoá hay sửa bản gốc, không ghi đè.** Trùng tên thì thêm số.
+2. **Đọc lại trọn file nén (CRC, số lượng) rồi mới báo xong**, vì người dùng có thể xoá bản gốc ngay sau
+   đó. Ghi vào chỗ tạm `.part`, xong mới đổi tên; lỗi, dừng, thoát app đều dọn sạch.
+3. **File không đọc được thì bỏ qua và nêu tên** trên thẻ, không im lặng.
+4. **File nén là dữ liệu lạ:** từ chối đường dẫn ra ngoài thư mục đích, chặn số lượng, kiểm chỗ trống
+   trước. Bản release đặt `panic = "abort"` nên bộ đọc không được panic: có test phá file ngẫu nhiên.
+5. **Đường dẫn chỉ nằm ở Rust.** Trang gửi về mã lần thả + tên nút, không bảo được app mở file tự chọn.
+6. **Tên file không vào câu pet nói**, vì câu nói có thể đi qua giọng đọc trên mạng.
+7. **`.rar` không tự đọc:** giấy phép UnRAR cấm làm công cụ tạo `.rar`, thư viện Rust thuần còn quá mới,
+   còn `tar.exe` của Windows lặng lẽ bỏ file có tên tiếng Việt / Nhật.
+8. **Chưa có mật khẩu.** Gặp thì nói thẳng và chỉ sang 7-Zip / WinRAR.
+
+### 23.3 Kiến trúc
+
+| File | Việc |
+|---|---|
+| `archive.rs` | Bộ nén, không biết gì về Tauri: `scan`, `pack`, `peek`, `unpack` |
+| `file_drop.rs` | Sự kiện kéo thả, trạng thái (một việc một lúc), thẻ và câu nói |
+| `click_through.rs` | Nhận file cả khi click-through (23.4) |
+| `webview/file-drop.js` | Viền, thẻ, hiệu ứng ăn |
+
+Thư viện: `sevenz-rust2` (chỉ phần LZMA2) và `zip` sẵn có. LZMA2 mức 6, tối đa 4 luồng, khối 32 MB: RAM
+đỉnh khoảng 310 MB, nhỏ hơn mức cao nhất của WinRAR khoảng 13% với mã nguồn, gần như bằng nhau với file đã nén sẵn.
+
+### 23.4 Click-through
+
+Cửa sổ bỏ qua chuột thì Windows cũng không đưa file tới. Nút trái đang giữ mà con trỏ vào nhân vật thì
+**tạm** tắt click-through để thử: có file thật thì Windows báo ngay; sau khoảng 0,35 giây không có gì
+(đang bôi đen chữ, dời cửa sổ) thì bật lại và không thử nữa tới khi nhả chuột. macOS không có hook chuột
+nên đang click-through thì chưa nhận file.
+
+Lúc file đang trên pet, hook chuột không coi cú nhả là bôi đen chữ (nếu không app gửi Ctrl+C giả tới Explorer).
+
+### 23.5 Để sau
+
+Mật khẩu (đọc trước, tạo sau) · thả ảnh vào để hỏi AI · thả file vào để lưu thành task / ghi chú.

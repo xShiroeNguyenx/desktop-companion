@@ -148,6 +148,11 @@ pub fn set_lookat_enabled(enabled: bool) {
 /// trỏ cả khi người dùng tắt "nhìn theo chuột" (click_through.rs).
 static SEE_THROUGH: AtomicBool = AtomicBool::new(false);
 
+/// Số lần con trỏ đã di chuyển từ lúc mở app (click_through.rs so hai lần đọc).
+pub fn move_count() -> u64 {
+    MOVE_SEQ.load(Ordering::Relaxed)
+}
+
 pub fn set_see_through(on: bool) {
     SEE_THROUGH.store(on, Ordering::SeqCst);
 }
@@ -673,8 +678,10 @@ unsafe extern "system" fn low_level_mouse_proc(
                 DOWN_Y.store(y, Ordering::SeqCst);
                 DOWN_ACTIVE.store(true, Ordering::SeqCst);
                 crate::click_through::on_press(x, y);
+                crate::click_through::on_left_down();
             }
             WM_LBUTTONUP => {
+                crate::click_through::on_left_up();
                 let was_down = DOWN_ACTIVE.swap(false, Ordering::SeqCst);
                 let auto = AUTO_ENABLED.load(Ordering::SeqCst);
                 let dx = (x - DOWN_X.load(Ordering::SeqCst)) as f64;
@@ -692,7 +699,9 @@ unsafe extern "system" fn low_level_mouse_proc(
                 // hook chỉ xếp hàng rồi trả về ngay.
                 // 📸 Đang chụp màn hình: cú kéo là khoanh vùng, không phải bôi đen (gửi
                 // Ctrl+C vào lớp phủ sẽ bị hiểu là "chép ảnh rồi đóng").
-                if was_down && auto && dist >= DRAG_THRESHOLD_PX && !crate::shot::active() {
+                // 📦 Đang kéo file trên pet cũng vậy (file_drop.rs).
+                let other_drag = crate::shot::active() || crate::file_drop::hovering();
+                if was_down && auto && dist >= DRAG_THRESHOLD_PX && !other_drag {
                     if let Some(tx) = SENDER.get() {
                         let _ = tx.send(CaptureReq {
                             x,

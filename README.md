@@ -154,6 +154,10 @@
   Windows notification. A site counts as down only after two failed checks,
   and if every site fails at once she just says you seem to be offline. Mark a
   site 🔐 if it needs a login, so a 401 / 403 answer counts as up.
+- **📦 Drop files on the pet** — drag files or folders onto her to make a `.7z` (smallest) or a
+  `.zip` (opens anywhere); drop a `.zip` or `.7z` to unpack it into its own folder. Originals are
+  never changed, every archive is checked before she says it is done, and it works with
+  click-through on (Windows). No password-protected archives yet; `.rar` opens in your own app.
 - **📋 Clipboard history (Windows, off by default)** — **Ctrl+Alt+H** lists the text and
   images you copied: type to search, Enter to paste into the app you were using. Translate
   an item, save it as a task, or pin an image on the screen. Kept on your computer only,

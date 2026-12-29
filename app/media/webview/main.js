@@ -30,6 +30,7 @@ import {
 import { handleTtsAudio, stopTts, playVoiceClip } from './tts-player.js';
 import { handleNamingMessage } from './naming.js';
 import { handleTourMessage, openVoiceOffer } from './tour.js';
+import { handleFileDropMessage } from './file-drop.js';
 import { handleDailyGachaMessage, initDailyGacha } from './daily-gacha.js';
 import { handleBondMessage } from './bond.js';
 import { applyShowcaseBanner, openQuickChatOverlay, openShareCardPreview, receiveShareCardSaveResult, renderAgentAvailableTools, renderAgentProfileList, setupModel, showAchievementUnlockEffect, showAchievementsPanel, updateAchievementsPanelData } from './interaction.js';
@@ -333,6 +334,12 @@ window.addEventListener('message', (event) => {
     case 'tour:open':
       handleTourMessage(event.data);
       break;
+    // 📦 Thả file vào pet để nén / giải nén (file_drop.rs).
+    case 'filedrop:hover':
+    case 'filedrop:card':
+    case 'filedrop:eat':
+      handleFileDropMessage(event.data);
+      break;
     // Khung 🎁 quay miễn phí mỗi ngày (companion.rs offer_free_spin, commands.rs free_spin).
     case 'gacha:offer':
     case 'gacha:result':
@@ -578,6 +585,8 @@ debugLog('Webview script loaded');
 // Trang pet nạp lại mỗi lần đổi model: hỏi lại trạng thái "Đừng làm phiền".
 vscode.postMessage({ command: 'dnd:sync' });
 vscode.postMessage({ command: 'focus:sync' });
+// Thẻ 📦 đang hỏi / đang chạy cũng mất theo trang cũ: xin vẽ lại.
+vscode.postMessage({ command: 'filedrop:sync' });
 // Khung 🎁 quay miễn phí: hỏi thẳng Rust (khung cũ mất theo trang khi nạp lại).
 initDailyGacha();
 initAmbientAudio();

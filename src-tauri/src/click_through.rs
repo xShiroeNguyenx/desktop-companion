@@ -20,6 +20,12 @@
 // click-through: trang báo hộp của từng khung (`gacha:rect`, `tour:rect`), con trỏ vào
 // khung nào thì tạm tắt click-through, ra khỏi mọi khung (hay khung đóng) thì bật lại
 // (on_cursor / set_island).
+//
+// Kéo file tới pet lúc click-through (📦 file_drop.rs, Windows): cửa sổ đang bỏ qua chuột thì
+// Windows cũng không đưa file tới. Nút trái đang giữ mà con trỏ vào nhân vật thì TẠM tắt
+// click-through để thử. Có file thật thì pet nhận sự kiện kéo ngay; không có (đang bôi đen chữ,
+// dời cửa sổ, kéo thẻ trong trình duyệt) thì bật lại sau ~0,35 giây và không thử nữa tới khi
+// nhả chuột. App đang giữ chuột vẫn nhận đủ sự kiện của nó nên không thấy khác gì.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -55,6 +61,11 @@ static ISLANDS: Mutex<Vec<(&'static str, Rect)>> = Mutex::new(Vec::new());
 static HAS_ISLAND: AtomicBool = AtomicBool::new(false);
 /// Click-through đang tạm tắt vì con trỏ nằm trên khung.
 static ISLAND_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// Nút trái đang được giữ (hook chuột).
+static LEFT_DOWN: AtomicBool = AtomicBool::new(false);
+/// Cú kéo hiện tại; DRAG_BUSY = khác Idle, để hook chuột đọc nhanh.
+static DRAG: Mutex<Drag> = Mutex::new(Drag::Idle);
+static DRAG_BUSY: AtomicBool = AtomicBool::new(false);
 /// Ra khỏi khung quá bấy nhiêu px mới bật lại: con trỏ nằm sát mép không làm cửa sổ
 /// bật / tắt liên tục. (Nút × lòi ra ngoài thì trang đã tự nới hộp.)
 const ISLAND_MARGIN: i32 = 10;
@@ -194,12 +205,112 @@ pub fn set_island(app: &AppHandle, key: &'static str, rect: Option<Rect>) {
     }
 }
 
+/// Cú kéo đang diễn ra trên pet lúc click-through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drag {
+    Idle,
+    /// Đã tạm tắt click-through, chờ xem có phải kéo file không.
+    Probing,
+    /// Đúng là kéo file.
+    File,
+    /// Không phải kéo file: để yên tới khi nhả chuột.
+    Ignored,
+}
+
+pub fn probe_wanted(see: bool, over: bool, left_down: bool, drag: Drag) -> bool {
+    see && over && left_down && drag == Drag::Idle
+}
+
+/// Chờ bao lâu thì kết luận không phải kéo file. Windows chỉ báo khi con trỏ còn di chuyển, nên
+/// đứng yên thì chờ thêm.
+pub fn probe_failed(waited_ms: u64, moves: u64) -> bool {
+    (waited_ms >= 350 && moves >= 3) || waited_ms >= 2000
+}
+
+/// Đổi trạng thái cú kéo, trả trạng thái cũ. `only` = chỉ đổi khi đang ở trạng thái đó.
+fn set_drag(to: Drag, only: Option<Drag>) -> Drag {
+    let mut d = DRAG.lock().unwrap_or_else(|e| e.into_inner());
+    let was = *d;
+    if only.is_none_or(|o| o == was) {
+        *d = to;
+        DRAG_BUSY.store(to != Drag::Idle, Ordering::SeqCst);
+    }
+    was
+}
+
+fn start_probe(app: &AppHandle) {
+    if set_drag(Drag::Probing, Some(Drag::Idle)) != Drag::Idle {
+        return;
+    }
+    crate::set_pet_click_through(app, false);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let (start, moves) = (std::time::Instant::now(), crate::selection::move_count());
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            if *DRAG.lock().unwrap_or_else(|e| e.into_inner()) != Drag::Probing {
+                return;
+            }
+            let moved = crate::selection::move_count().wrapping_sub(moves);
+            if probe_failed(start.elapsed().as_millis() as u64, moved) {
+                if set_drag(Drag::Ignored, Some(Drag::Probing)) == Drag::Probing {
+                    restore(&app);
+                }
+                return;
+            }
+        }
+    });
+}
+
+/// Hook chuột: chỉ ghi cờ, trả về ngay.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn on_left_down() {
+    LEFT_DOWN.store(true, Ordering::SeqCst);
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn on_left_up() {
+    LEFT_DOWN.store(false, Ordering::SeqCst);
+    if !DRAG_BUSY.load(Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| {
+        // Hook chạy trước khi cửa sổ nhận cú thả: chờ cú thả tới đã.
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        if matches!(set_drag(Drag::Idle, None), Drag::Probing | Drag::File) {
+            if let Some(app) = APP.get() {
+                restore(app);
+            }
+        }
+    });
+}
+
+/// File thật vừa vào cửa sổ pet (file_drop.rs): giữ click-through tắt tới khi thả hoặc kéo đi.
+pub fn file_entered() {
+    if set_drag(Drag::File, Some(Drag::Probing)) == Drag::Probing {
+        log("a file is being dragged over the pet: click-through stays off until it is dropped");
+    }
+}
+
+/// File đã thả hoặc kéo ra ngoài.
+pub fn file_left(app: &AppHandle) {
+    if matches!(set_drag(Drag::Idle, None), Drag::Probing | Drag::File) {
+        restore(app);
+    }
+}
+
 /// Trang pet báo con trỏ vừa vào / ra khỏi nhân vật (`seeThrough:hover`).
 pub fn set_hover(over: bool) {
     let see = SEE.load(Ordering::SeqCst);
     let was = PET_HOVER.swap(over && see, Ordering::SeqCst);
     if was != (over && see) {
         log(&format!("hover={over} see={see}"));
+    }
+    let drag = *DRAG.lock().unwrap_or_else(|e| e.into_inner());
+    if probe_wanted(see, over, LEFT_DOWN.load(Ordering::SeqCst), drag) {
+        if let Some(app) = APP.get() {
+            start_probe(app);
+        }
     }
 }
 
@@ -349,6 +460,7 @@ pub fn set(app: &AppHandle, on: bool, announce: bool) {
     refresh_tray(app);
     // Áp thẳng lựa chọn mới: bỏ cờ tạm tắt vì khung 🎁, lần sau con trỏ vào khung thì tính lại.
     ISLAND_ACTIVE.store(false, Ordering::SeqCst);
+    set_drag(Drag::Idle, None);
     // Bấm tray là ý người dùng: bỏ menu Ctrl + chuột phải đang mở (nếu có) và áp ngay.
     if MENU_OPEN.swap(false, Ordering::SeqCst) {
         let _ = app.emit_to("main", "pet-message", json!({ "command": "closeMenus" }));
@@ -449,6 +561,21 @@ mod tests {
         assert_eq!(Rect::from_json(&serde_json::json!({ "x": 1, "y": 2, "w": 3 })), None, "thiếu h");
         assert_eq!(Rect::from_json(&serde_json::json!({ "x": "1", "y": 2, "w": 3, "h": 4 })), None, "không phải số");
         assert_eq!(Rect::from_json(&serde_json::Value::Null), None, "khung đã đóng");
+    }
+
+    #[test]
+    fn dragging_onto_a_see_through_pet_is_probed_once_per_drag() {
+        assert!(probe_wanted(true, true, true, Drag::Idle));
+        assert!(!probe_wanted(true, true, false, Drag::Idle), "chỉ rê chuột: vẫn xuyên qua như thường");
+        assert!(!probe_wanted(false, true, true, Drag::Idle), "click-through tắt: cửa sổ tự nhận file");
+        assert!(!probe_wanted(true, false, true, Drag::Idle), "chưa tới nhân vật");
+        assert!(!probe_wanted(true, true, true, Drag::Ignored), "đã biết không phải file: không thử lại");
+        assert!(!probe_wanted(true, true, true, Drag::File));
+
+        assert!(!probe_failed(100, 50), "mới vào, chưa kết luận");
+        assert!(probe_failed(350, 3));
+        assert!(!probe_failed(1500, 0), "đứng yên thì Windows chưa báo gì: chờ thêm");
+        assert!(probe_failed(2000, 0), "nhưng không chờ mãi");
     }
 
     #[test]

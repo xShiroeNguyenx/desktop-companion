@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod archive;
 mod awareness;
 mod bookmarks;
 mod bond;
@@ -15,6 +16,7 @@ mod clip_os;
 mod clips;
 mod codex;
 mod events;
+mod file_drop;
 mod commands;
 mod companion;
 mod focus;
@@ -247,6 +249,7 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| format!("Lỗi tải/cài cập nhật: {e}"))?;
 
+    file_drop::on_quit();
     app.restart();
 }
 
@@ -331,6 +334,8 @@ fn pet_command(app: AppHandle, payload: Value) {
         "naming:setName" | "naming:later" | "naming:setAddress" => naming::handle(&app, cmd, &payload),
         // Thẻ "em nhớ những điều bạn kể nhé?" (memory_store.rs).
         "memory:asked" | "memory:yes" | "memory:no" => memory_store::handle(&app, cmd),
+        // 📦 Thẻ nén / giải nén file vừa thả vào pet (file_drop.rs).
+        c if c.starts_with("filedrop:") => file_drop::handle(&app, c, &payload),
         // Menu Âm thanh → 💬 Ngôn ngữ chữ: lưu lại để câu nói + chat theo nó.
         "setMessageLanguage" => {
             let code = payload.get("messageLanguage").and_then(|l| l.as_str()).unwrap_or("vi");
@@ -1265,6 +1270,7 @@ fn main() {
                     "quit" => {
                         windows::undock_pet(app);
                         clips::on_quit(app);
+                        file_drop::on_quit();
                         app.exit(0);
                     }
                     _ => {}
@@ -1311,6 +1317,8 @@ fn main() {
                 api.prevent_close();
                 windows::close_panel(window.app_handle(), window.label());
             }
+            // 📦 Kéo file từ Explorer / Finder thả vào pet.
+            WindowEvent::DragDrop(e) if window.label() == "main" => file_drop::on_event(window.app_handle(), e),
             WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
                 match window.label() {
                     // Chỉ lưu vị trí pet khi nó đang ở chỗ của nó — lúc docked

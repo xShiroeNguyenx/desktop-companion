@@ -147,6 +147,10 @@ duyệt, Word…).
   site sập và khi chạy lại, cả bằng thông báo Windows. Chỉ coi là sập sau 2 lần lỗi
   liên tiếp; mọi site cùng lỗi một lúc thì pet chỉ báo "máy mất mạng". Site cần đăng
   nhập thì đánh dấu 🔐 để mã 401 / 403 vẫn tính là đang chạy.
+- **📦 Thả file vào pet** — kéo file hoặc thư mục thả vào pet để nén thành `.7z` (nhỏ nhất) hoặc
+  `.zip` (máy nào cũng mở được); thả file `.zip` / `.7z` thì pet giải nén ra thư mục riêng. File
+  gốc luôn giữ nguyên, nén xong pet tự kiểm lại rồi mới báo xong, và dùng được cả khi đang bật
+  click-through (Windows). Chưa mở được file có mật khẩu; `.rar` thì mở bằng ứng dụng trên máy.
 - **📋 Lịch sử clipboard (Windows, mặc định tắt)** — **Ctrl+Alt+H** hiện các đoạn chữ và
   ảnh vừa chép: gõ để tìm, Enter để dán vào app đang dùng. Có thể dịch một mục, lưu thành
   task, hoặc ghim ảnh lên màn hình. Chỉ lưu trên máy, có mã hoá; mật khẩu do trình quản lý

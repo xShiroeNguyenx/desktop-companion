@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-29
+
+### Added
+- **📦 Drop files on her to compress or unpack them.** Drag files or folders onto the pet and she
+  asks whether to make a `.7z` (smallest) or a `.zip` (opens anywhere). Drop a `.zip` or `.7z` and she
+  unpacks it into its own folder next to it. A card on the pet shows the progress, lets you stop, and
+  opens the folder when she is done.
+- **Your files stay safe.** The originals are never changed or deleted and nothing is overwritten. She
+  reads every new archive back before saying it is done, and names any file she had to skip. Archives
+  that try to write outside their folder are refused.
+- **Works with click-through on (Windows).** She takes the file only when you drag one onto her;
+  selecting text or moving windows behind her works as before.
+- Archives with a password can't be opened yet. `.rar`, `.tar`, `.gz` and similar files are opened
+  with the app your computer uses for them.
+
 ## [0.13.1] - 2026-12-28
 
 ### Added
@@ -1415,6 +1430,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   providers, and a customizable capture hotkey.
 - Landing page published to GitHub Pages.
 
+[0.13.2]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.13.2
 [0.13.1]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.13.1
 [0.13.0]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.13.0
 [0.12.15]: https://github.com/xShiroeNguyenx/desktop-companion/releases/tag/v0.12.15

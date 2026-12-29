@@ -209,7 +209,7 @@ function askAddress(data) {
 // Xin phép nhớ những điều người dùng kể (Rust: memory_store.rs), hỏi một lần. Đang có thẻ khác
 // thì thôi và KHÔNG báo đã hỏi: lượt chat sau Rust gửi lại.
 function askMemory(data) {
-  if (card || document.querySelector('.tour-card')) return;
+  if (card || document.querySelector('.tour-card, .fd-card')) return;
   const L = labels(data.lang);
   const c = open(data.text);
   c.appendChild(el('div', 'nc-note', L.note));
